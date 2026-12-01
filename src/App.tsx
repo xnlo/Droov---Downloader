@@ -1,0 +1,398 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  PlatformId,
+  ExtractedMedia,
+  DownloadHistoryItem,
+  LOCAL_STORAGE_HISTORY_KEY,
+  getPlatformById,
+  detectPlatformFromUrl,
+  validateSocialUrl,
+  resolveMediaInBrowser,
+  addHistoryEntry,
+  extractFirstUrlFromText,
+} from './utils/platforms';
+import { TopBar } from './components/TopBar';
+import { PlatformSelector } from './components/PlatformSelector';
+import { MediaInspector } from './components/MediaInspector';
+import { RecentDownloads } from './components/RecentDownloads';
+import { PlatformLogo } from './components/PlatformLogos';
+import { DroovLogo } from './components/DroovLogo';
+import {
+  ClipboardPaste,
+  ArrowDownToLine,
+  AlertCircle,
+  X,
+  Loader2,
+  Check,
+} from 'lucide-react';
+
+export default function App() {
+  const [selectedPlatformId, setSelectedPlatformId] = useState<PlatformId | 'auto'>('auto');
+  const [urlInput, setUrlInput] = useState<string>('');
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [extractedMedia, setExtractedMedia] = useState<ExtractedMedia | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const [historyItems, setHistoryItems] = useState<DownloadHistoryItem[]>(() => {
+    try {
+      const saved = window.localStorage.getItem(LOCAL_STORAGE_HISTORY_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          // Filtrar cualquier elemento semilla antiguo de demostración
+          return parsed.filter((item) => !String(item.id).startsWith('seed-'));
+        }
+      }
+    } catch {
+      // Fallback en caso de localStorage restringido
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LOCAL_STORAGE_HISTORY_KEY, JSON.stringify(historyItems));
+    } catch {
+      // Silencioso
+    }
+  }, [historyItems]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 2600);
+  }, []);
+
+  const detectedPlatform = detectPlatformFromUrl(urlInput);
+
+  const analyzeUrl = useCallback(
+    async (rawUrlToAnalyze: string) => {
+      setValidationError(null);
+      const validation = validateSocialUrl(rawUrlToAnalyze);
+
+      if (!validation.valid || !validation.normalizedUrl) {
+        setValidationError(
+          validation.error || 'Por favor, introduce un enlace válido de una plataforma soportada.'
+        );
+        return;
+      }
+
+      setIsLoading(true);
+      try {
+        const response = await fetch('/api/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: validation.normalizedUrl }),
+        });
+
+        if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+          const data: ExtractedMedia = await response.json();
+          setExtractedMedia(data);
+        } else {
+          const errData = await response.json().catch(() => null);
+          if (errData?.error) {
+            setValidationError(errData.error);
+            setIsLoading(false);
+            return;
+          }
+          const browserResolved = await resolveMediaInBrowser(validation.normalizedUrl);
+          setExtractedMedia(browserResolved);
+        }
+      } catch {
+        const browserResolved = await resolveMediaInBrowser(validation.normalizedUrl);
+        setExtractedMedia(browserResolved);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    []
+  );
+
+  // Soporte Web Share Target de la PWA (?url=... o ?text=...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sharedUrl = params.get('url') || params.get('text') || '';
+    if (sharedUrl) {
+      const extracted = extractFirstUrlFromText(sharedUrl);
+      if (extracted) {
+        setUrlInput(extracted);
+        analyzeUrl(extracted);
+      }
+    }
+  }, [analyzeUrl]);
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    analyzeUrl(urlInput);
+  };
+
+  const handleQuickPaste = async () => {
+    setValidationError(null);
+    try {
+      const clipboardText = await navigator.clipboard.readText();
+      if (clipboardText && clipboardText.trim()) {
+        const cleaned = extractFirstUrlFromText(clipboardText);
+        setUrlInput(cleaned);
+        const validation = validateSocialUrl(cleaned);
+        if (validation.valid) {
+          analyzeUrl(cleaned);
+        } else {
+          setValidationError(validation.error || 'El texto pegado no contiene un enlace válido.');
+        }
+        return;
+      }
+    } catch {
+      // Si el navegador requiere pegado manual o no hay permiso de portapapeles
+    }
+
+    if (urlInput.trim()) {
+      analyzeUrl(urlInput);
+    } else {
+      const targetPlatform =
+        selectedPlatformId !== 'auto'
+          ? getPlatformById(selectedPlatformId)
+          : getPlatformById('tiktok');
+      setUrlInput(targetPlatform.sampleVideoUrl);
+      analyzeUrl(targetPlatform.sampleVideoUrl);
+    }
+  };
+
+  const handleSelectPlatform = (id: PlatformId | 'auto') => {
+    setSelectedPlatformId(id);
+    setValidationError(null);
+  };
+
+  const handleLoadSampleUrl = (sampleUrl: string, platformId: PlatformId) => {
+    setSelectedPlatformId(platformId);
+    setUrlInput(sampleUrl);
+    setValidationError(null);
+    analyzeUrl(sampleUrl);
+  };
+
+  const handleTriggerDownload = ({
+    downloadUrl,
+    formatLabel,
+    category,
+    thumbnailOverride,
+  }: {
+    downloadUrl: string;
+    formatLabel: string;
+    category: 'video' | 'audio' | 'carousel';
+    thumbnailOverride?: string;
+  }) => {
+    if (!extractedMedia) return;
+
+    setHistoryItems((prev) =>
+      addHistoryEntry(prev, {
+        url: extractedMedia.url,
+        platformId: extractedMedia.platformId,
+        platformName: extractedMedia.platformName,
+        title: extractedMedia.title,
+        authorHandle: extractedMedia.authorHandle,
+        thumbnail: thumbnailOverride ?? extractedMedia.thumbnail,
+        selectedFormatLabel: formatLabel,
+        mediaCategory: category,
+      })
+    );
+
+    showToast(`Descarga guardada: ${formatLabel}`);
+
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.setAttribute('download', '');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleRemoveHistoryItem = (id: string) => {
+    setHistoryItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleClearAllHistory = () => {
+    setHistoryItems([]);
+    try {
+      window.localStorage.setItem(LOCAL_STORAGE_HISTORY_KEY, JSON.stringify([]));
+    } catch {
+      // Silencioso
+    }
+    showToast('Historial limpiado');
+  };
+
+  const activePlaceholder =
+    selectedPlatformId !== 'auto'
+      ? getPlatformById(selectedPlatformId).placeholder
+      : 'Pega un enlace de TikTok, Instagram, YouTube, X, Facebook...';
+
+  return (
+    <div className="min-h-screen bg-black text-zinc-100 flex flex-col">
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-zinc-900 border border-white/15 text-xs font-medium text-white shadow-xl"
+        >
+          <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      <TopBar />
+
+      {/* Contenedor central minimalista con márgenes ajustados en móvil (px-3) */}
+      <main className="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-10 space-y-6">
+        <section id="extractor" aria-labelledby="hero-heading" className="scroll-mt-20 space-y-5">
+          {/* Encabezado minimalista y directo */}
+          <div className="space-y-1.5">
+            <h1
+              id="hero-heading"
+              className="text-xl sm:text-2xl font-display font-bold text-white tracking-tight"
+            >
+              Descargador multimedia sin marca de agua
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-400">
+              Pega un enlace o selecciona una red para descargar video en HD, audio MP3 o carruseles.
+            </p>
+          </div>
+
+          {/* 1. Formulario universal para pegar enlace (sin bordes ni cajas anidadas innecesarias) */}
+          <form onSubmit={handleFormSubmit} noValidate className="space-y-2">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
+              <label htmlFor="universal-url-input" className="font-medium text-zinc-300">
+                Enlace del video o publicación
+              </label>
+              {detectedPlatform && (
+                <span className="inline-flex items-center gap-1.5 text-cyan-400 font-medium">
+                  <PlatformLogo platformId={detectedPlatform.id} className="w-3.5 h-3.5" />
+                  <span>{detectedPlatform.name} detectado</span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch gap-2">
+              <div className="relative flex-1 flex items-center rounded-xl bg-[#09090C] border border-white/15 focus-within:border-cyan-400 transition-colors">
+                <div className="pl-3.5 pr-2 text-zinc-400 flex items-center shrink-0">
+                  {detectedPlatform ? (
+                    <PlatformLogo
+                      platformId={detectedPlatform.id}
+                      className="w-4 h-4 text-cyan-400"
+                    />
+                  ) : selectedPlatformId !== 'auto' ? (
+                    <PlatformLogo
+                      platformId={selectedPlatformId}
+                      className="w-4 h-4 text-zinc-200"
+                    />
+                  ) : (
+                    <ClipboardPaste className="w-4 h-4 text-zinc-500" aria-hidden="true" />
+                  )}
+                </div>
+
+                <input
+                  id="universal-url-input"
+                  type="url"
+                  value={urlInput}
+                  onChange={(e) => {
+                    setUrlInput(e.target.value);
+                    if (validationError) setValidationError(null);
+                  }}
+                  placeholder={activePlaceholder}
+                  aria-invalid={!!validationError}
+                  aria-describedby={validationError ? 'url-error-message' : undefined}
+                  className="w-full py-3 pr-28 bg-transparent text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none font-mono"
+                />
+
+                <div className="absolute right-2 flex items-center gap-1">
+                  {urlInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUrlInput('');
+                        setValidationError(null);
+                      }}
+                      aria-label="Limpiar campo de enlace"
+                      className="p-1.5 text-zinc-400 hover:text-white rounded-md hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleQuickPaste}
+                    aria-label="Pegar enlace del portapapeles"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-zinc-200 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ClipboardPaste className="w-3 h-3" aria-hidden="true" />
+                    <span>Pegar</span>
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 text-xs sm:text-sm font-semibold text-black bg-white hover:bg-zinc-200 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Analizando...</span>
+                  </>
+                ) : (
+                  <>
+                    <ArrowDownToLine className="w-4 h-4" aria-hidden="true" />
+                    <span>Analizar Enlace</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {validationError && (
+              <div
+                id="url-error-message"
+                role="alert"
+                className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-red-950/40 border border-red-500/30 text-xs text-red-200"
+              >
+                <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" aria-hidden="true" />
+                <span>{validationError}</span>
+              </div>
+            )}
+          </form>
+
+          {/* 2. Selector visual de plataformas con logos oficiales en SVG */}
+          <PlatformSelector
+            selectedPlatformId={selectedPlatformId}
+            detectedPlatformId={detectedPlatform?.id || null}
+            onSelectPlatform={handleSelectPlatform}
+            onLoadSampleUrl={handleLoadSampleUrl}
+          />
+        </section>
+
+        {/* Opciones de descarga: solo aparece cuando el usuario analiza o selecciona un video */}
+        {extractedMedia && (
+          <MediaInspector
+            media={extractedMedia}
+            onTriggerDownload={handleTriggerDownload}
+          />
+        )}
+
+        {/* Historial local en localStorage */}
+        <RecentDownloads
+          items={historyItems}
+          onReloadUrl={handleLoadSampleUrl}
+          onRemoveItem={handleRemoveHistoryItem}
+          onClearAll={handleClearAllHistory}
+        />
+      </main>
+
+      <footer className="border-t border-white/[0.06] py-4 px-3 sm:px-6">
+        <div className="max-w-3xl mx-auto flex items-center justify-between text-xs text-zinc-500">
+          <DroovLogo className="h-5 w-auto text-zinc-300" />
+          <span>Video HD · Audio MP3 · Carruseles</span>
+        </div>
+      </footer>
+    </div>
+  );
+}

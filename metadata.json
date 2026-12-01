@@ -1,0 +1,11 @@
+{
+  "name": "Droov — Descargador Universal de Medios Sociales",
+  "description": "Descarga videos en HD sin marca de agua, extrae audio MP3 en 320 kbps y guarda carruseles de TikTok, Instagram, YouTube, X, Facebook, Reddit, Pinterest, Threads y Bluesky.",
+  "requestFramePermissions": [
+    "clipboard-read",
+    "clipboard-write"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

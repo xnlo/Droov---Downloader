@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Droov — Descargador Universal de Videos, Audio y Carruseles</title>
+    <meta
+      name="description"
+      content="Descarga videos en HD sin marca de agua, extrae audio MP3 hasta 320 kbps y guarda carruseles de TikTok, Instagram, YouTube, X, Facebook y más con Droov."
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Droov" />
+
+    <!-- OpenGraph Social Metadata -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Droov" />
+    <meta property="og:title" content="Droov — Descargador Universal de Videos, Audio y Carruseles" />
+    <meta
+      property="og:description"
+      content="Descarga videos en HD sin marca de agua, extrae audio MP3 hasta 320 kbps y guarda carruseles de TikTok, Instagram, YouTube, X, Facebook y más con Droov."
+    />
+
+    <!-- Twitter / X Card Metadata -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Droov — Descargador Universal de Videos, Audio y Carruseles" />
+    <meta
+      name="twitter:description"
+      content="Descarga videos en HD sin marca de agua, extrae audio MP3 hasta 320 kbps y guarda carruseles de TikTok, Instagram, YouTube, X, Facebook y más con Droov."
+    />
+
+    <!-- PWA & Icons (Placeholder listo para el nuevo logo de Droov) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!-- Tipografía: Outfit (Display), Plus Jakarta Sans (Body), JetBrains Mono (Tabular Data) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Schema.org Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Droov",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "All",
+        "inLanguage": "es",
+        "description": "Descargador universal de videos en HD sin marca de agua, extractor de audio MP3 y carruseles para redes sociales.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+  </head>
+  <body class="bg-black text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
