@@ -24,13 +24,15 @@ let lastYtdlpError: string | null = null;
 let lastInnertubeStatus: string | null = null;
 
 function getYtdlpCookiesArgs(): string[] {
-  const b64 = process.env.YTDLP_COOKIES_B64?.trim();
-  if (!b64) return [];
+  const raw = process.env.YTDLP_COOKIES_B64?.trim();
+  if (!raw) return [];
   const cookiePath = path.join(os.tmpdir(), 'droov-yt-cookies.txt');
   try {
-    if (!fs.existsSync(cookiePath)) {
-      fs.writeFileSync(cookiePath, Buffer.from(b64, 'base64').toString('utf8'), 'utf8');
-    }
+    const content =
+      raw.includes('.youtube.com\t') || raw.includes('# Netscape HTTP Cookie File')
+        ? raw
+        : Buffer.from(raw, 'base64').toString('utf8');
+    fs.writeFileSync(cookiePath, content, 'utf8');
     return ['--cookies', cookiePath];
   } catch {
     return [];
@@ -136,6 +138,10 @@ function buildYtdlpEndpointHref(
 async function tryYtdlpMetadata(url: string): Promise<RawMetadataInput | null> {
   if (!(await isYtdlpAvailable())) return null;
 
+  const cookiesArgs = getYtdlpCookiesArgs();
+  const extractorClients =
+    cookiesArgs.length > 0 ? 'youtube:player_client=tv,mweb,web' : 'youtube:player_client=android_vr,ios';
+
   try {
     const { stdout } = await execFileAsync(
       YTDLP_BIN,
@@ -145,14 +151,14 @@ async function tryYtdlpMetadata(url: string): Promise<RawMetadataInput | null> {
         '--no-playlist',
         '--no-cache-dir',
         '--socket-timeout',
-        '8',
+        '10',
         '--skip-download',
         '--extractor-args',
-        'youtube:player_client=android_vr,ios',
-        ...getYtdlpCookiesArgs(),
+        extractorClients,
+        ...cookiesArgs,
         url,
       ],
-      { timeout: 14000, maxBuffer: 4 * 1024 * 1024 }
+      { timeout: cookiesArgs.length > 0 ? 22000 : 14000, maxBuffer: 4 * 1024 * 1024 }
     );
     const info = JSON.parse(stdout) as {
       title?: string;
@@ -679,13 +685,21 @@ async function startServer() {
     };
 
     try {
+      const cookiesArgs = getYtdlpCookiesArgs();
+      const extractorClients =
+        cookiesArgs.length > 0
+          ? 'youtube:player_client=tv,mweb,web'
+          : 'youtube:player_client=android_vr,ios,tv,web';
+
       const args =
         kind === 'audio'
           ? [
               '--no-warnings',
               '--no-playlist',
+              '--no-cache-dir',
               '--extractor-args',
-              'youtube:player_client=android_vr,ios,tv,web',
+              extractorClients,
+              ...cookiesArgs,
               '-x',
               '--audio-format',
               'mp3',
@@ -698,8 +712,10 @@ async function startServer() {
           : [
               '--no-warnings',
               '--no-playlist',
+              '--no-cache-dir',
               '--extractor-args',
-              'youtube:player_client=android_vr,ios,tv,web',
+              extractorClients,
+              ...cookiesArgs,
               '-f',
               `bv*[height<=${maxHeight}][ext=mp4]+ba[ext=m4a]/b[height<=${maxHeight}][ext=mp4]/bv*+ba/b`,
               '--merge-output-format',
