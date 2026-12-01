@@ -23,16 +23,33 @@ let ytdlpAvailableCache: boolean | null = null;
 let lastYtdlpError: string | null = null;
 let lastInnertubeStatus: string | null = null;
 
-function getYtdlpCookiesArgs(): string[] {
+function parseCookiesContent(): { valid: boolean; lineCount: number; content: string } {
   const raw = process.env.YTDLP_COOKIES_B64?.trim();
-  if (!raw) return [];
-  const cookiePath = path.join(os.tmpdir(), 'droov-yt-cookies.txt');
+  if (!raw) return { valid: false, lineCount: 0, content: '' };
   try {
     const content =
       raw.includes('.youtube.com\t') || raw.includes('# Netscape HTTP Cookie File')
         ? raw
         : Buffer.from(raw, 'base64').toString('utf8');
-    fs.writeFileSync(cookiePath, content, 'utf8');
+    const ytLines = content
+      .split(/\r?\n/)
+      .filter((line) => line.trim() && !line.startsWith('#') && line.includes('\t'));
+    return {
+      valid: ytLines.length > 0,
+      lineCount: ytLines.length,
+      content,
+    };
+  } catch {
+    return { valid: false, lineCount: 0, content: '' };
+  }
+}
+
+function getYtdlpCookiesArgs(): string[] {
+  const parsed = parseCookiesContent();
+  if (!parsed.valid) return [];
+  const cookiePath = path.join(os.tmpdir(), 'droov-yt-cookies.txt');
+  try {
+    fs.writeFileSync(cookiePath, parsed.content, 'utf8');
     return ['--cookies', cookiePath];
   } catch {
     return [];
@@ -682,10 +699,27 @@ async function startServer() {
 
   app.get('/api/health', async (_req, res) => {
     const ytdlp = await isYtdlpAvailable();
+    const cookies = parseCookiesContent();
+    let ytdlpVersion: string | null = null;
+    let denoVersion: string | null = null;
+    try {
+      ytdlpVersion = (await execFileAsync(YTDLP_BIN, ['--version'], { timeout: 5000 })).stdout.trim();
+    } catch {
+      ytdlpVersion = null;
+    }
+    try {
+      denoVersion = (await execFileAsync('deno', ['--version'], { timeout: 5000 })).stdout.split('\n')[0]?.trim() || null;
+    } catch {
+      denoVersion = null;
+    }
     res.json({
       status: 'ok',
       ytdlpAvailable: ytdlp,
+      ytdlpVersion,
+      denoVersion,
       hasCookies: Boolean(process.env.YTDLP_COOKIES_B64?.trim()),
+      cookiesValid: cookies.valid,
+      cookieLines: cookies.lineCount,
       ytdlpError: lastYtdlpError,
       innertubeStatus: lastInnertubeStatus,
     });
@@ -742,15 +776,25 @@ async function startServer() {
     try {
       const cookiesArgs = getYtdlpCookiesArgs();
 
+      const commonArgs = [
+        '--no-warnings',
+        '--no-playlist',
+        '--no-cache-dir',
+        '--concurrent-fragments',
+        '4',
+        '--js-runtimes',
+        'deno,node',
+        '--remote-components',
+        'ejs:github',
+        '--impersonate',
+        'chrome',
+        ...cookiesArgs,
+      ];
+
       const args =
         kind === 'audio'
           ? [
-              '--no-warnings',
-              '--no-playlist',
-              '--no-cache-dir',
-              '--concurrent-fragments',
-              '4',
-              ...cookiesArgs,
+              ...commonArgs,
               '-x',
               '--audio-format',
               'mp3',
@@ -761,12 +805,7 @@ async function startServer() {
               validation.normalizedUrl,
             ]
           : [
-              '--no-warnings',
-              '--no-playlist',
-              '--no-cache-dir',
-              '--concurrent-fragments',
-              '4',
-              ...cookiesArgs,
+              ...commonArgs,
               '-f',
               `bv*[height<=${maxHeight}][ext=mp4]+ba[ext=m4a]/b[height<=${maxHeight}][ext=mp4]/bv*+ba/b`,
               '--merge-output-format',

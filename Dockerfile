@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     unzip \
     ca-certificates && \
     curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh && \
-    pip3 install --no-cache-dir --break-system-packages --pre "yt-dlp[default]" && \
+    pip3 install --no-cache-dir --break-system-packages --pre "yt-dlp[default,curl-cffi]" && \
     yt-dlp --version && deno --version && \
     rm -rf /var/lib/apt/lists/*
 

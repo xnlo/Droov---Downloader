@@ -233,18 +233,20 @@ export default function App() {
       return;
     }
 
-    setHistoryItems((prev) =>
-      addHistoryEntry(prev, {
-        url: extractedMedia.url,
-        platformId: extractedMedia.platformId,
-        platformName: extractedMedia.platformName,
-        title: extractedMedia.title,
-        authorHandle: extractedMedia.authorHandle,
-        thumbnail: thumbnailOverride ?? extractedMedia.thumbnail,
-        selectedFormatLabel: formatLabel,
-        mediaCategory: category,
-      })
-    );
+    const recordDownloadInHistory = () => {
+      setHistoryItems((prev) =>
+        addHistoryEntry(prev, {
+          url: extractedMedia.url,
+          platformId: extractedMedia.platformId,
+          platformName: extractedMedia.platformName,
+          title: extractedMedia.title,
+          authorHandle: extractedMedia.authorHandle,
+          thumbnail: thumbnailOverride ?? extractedMedia.thumbnail,
+          selectedFormatLabel: formatLabel,
+          mediaCategory: category,
+        })
+      );
+    };
 
     if (/^https?:\/\//i.test(downloadUrl)) {
       showToast(`Preparando archivo (${formatLabel})...`, 0);
@@ -253,15 +255,15 @@ export default function App() {
         const contentType = res.headers.get('content-type') || '';
         if (contentType.includes('application/json')) {
           const errPayload = (await res.json().catch(() => null)) as { error?: string } | null;
-          showToast(errPayload?.error || 'No se pudo descargar el archivo desde el servidor.');
+          showToast(errPayload?.error || 'No se pudo descargar el archivo desde el servidor.', 4000);
           return;
         }
         if (!res.ok || contentType.includes('text/html')) {
           throw new Error('Respuesta no multimedia');
         }
         const blob = await res.blob();
-        if (blob.type.includes('text/html')) {
-          throw new Error('Archivo HTML bloqueado');
+        if (blob.type.includes('text/html') || blob.size === 0) {
+          throw new Error('Archivo inválido');
         }
         const blobUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -271,15 +273,24 @@ export default function App() {
         link.click();
         document.body.removeChild(link);
         setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+        recordDownloadInHistory();
         showToast(`Descarga completada: ${formatLabel}`);
         return;
       } catch {
-        // Fallback directo al CDN si el navegador bloquea la lectura Blob por CORS
+        // Si es un endpoint propio que falló, no abrir pestaña de error ni guardar en historial
+        if (/\/api\/(ytdlp|download)/i.test(downloadUrl)) {
+          showToast('No se pudo completar la descarga desde el servidor. Intenta otra calidad.', 4000);
+          return;
+        }
+        // Fallback directo al CDN si el navegador bloquea la lectura Blob por CORS (TikTok/X)
+        recordDownloadInHistory();
         window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+        showToast(`Abriendo archivo directo: ${formatLabel}`);
         return;
       }
     }
 
+    recordDownloadInHistory();
     showToast(`Descarga guardada: ${formatLabel}`);
     const link = document.createElement('a');
     link.href = downloadUrl;
