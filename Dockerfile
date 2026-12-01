@@ -4,9 +4,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     python3-pip \
     ffmpeg \
+    curl \
+    unzip \
     ca-certificates && \
-    pip3 install --no-cache-dir --break-system-packages yt-dlp && \
-    yt-dlp --version && \
+    curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh && \
+    pip3 install --no-cache-dir --break-system-packages --pre "yt-dlp[default]" && \
+    yt-dlp --version && deno --version && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
