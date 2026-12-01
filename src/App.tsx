@@ -81,8 +81,11 @@ export default function App() {
       }
 
       setIsLoading(true);
+      const apiBase = (
+        (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || ''
+      ).replace(/\/$/, '');
       try {
-        const response = await fetch('/api/extract', {
+        const response = await fetch(`${apiBase}/api/extract`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: validation.normalizedUrl }),
@@ -90,9 +93,28 @@ export default function App() {
 
         if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
           const data: ExtractedMedia = await response.json();
+          if (apiBase) {
+            const prefixApi = (u: string) => (u.startsWith('/api/') ? `${apiBase}${u}` : u);
+            data.videoFormats = data.videoFormats.map((v) => ({
+              ...v,
+              downloadUrl: prefixApi(v.downloadUrl),
+            }));
+            data.audioFormats = data.audioFormats.map((a) => ({
+              ...a,
+              downloadUrl: prefixApi(a.downloadUrl),
+            }));
+            data.carouselItems = data.carouselItems.map((c) => ({
+              ...c,
+              downloadUrl: prefixApi(c.downloadUrl),
+            }));
+            data.carouselZipUrl = prefixApi(data.carouselZipUrl);
+            data.carouselSlideshowMp4Url = prefixApi(data.carouselSlideshowMp4Url);
+          }
           setExtractedMedia(data);
         } else {
-          const errData = await response.json().catch(() => null);
+          const errData = response.headers.get('content-type')?.includes('application/json')
+            ? await response.json().catch(() => null)
+            : null;
           if (errData?.error) {
             setValidationError(errData.error);
             setIsLoading(false);
@@ -396,6 +418,14 @@ export default function App() {
             )}
           </form>
 
+          {/* Opciones y vista previa: aparecen justo debajo del campo de enlace */}
+          {extractedMedia && (
+            <MediaInspector
+              media={extractedMedia}
+              onTriggerDownload={handleTriggerDownload}
+            />
+          )}
+
           {/* 2. Selector visual de plataformas con logos oficiales en SVG */}
           <PlatformSelector
             selectedPlatformId={selectedPlatformId}
@@ -404,14 +434,6 @@ export default function App() {
             onLoadSampleUrl={handleLoadSampleUrl}
           />
         </section>
-
-        {/* Opciones de descarga: solo aparece cuando el usuario analiza o selecciona un video */}
-        {extractedMedia && (
-          <MediaInspector
-            media={extractedMedia}
-            onTriggerDownload={handleTriggerDownload}
-          />
-        )}
 
         {/* Historial local en localStorage */}
         <RecentDownloads
