@@ -53,9 +53,9 @@ export const TopBar: React.FC = () => {
             </a>
           </nav>
 
-          {/* Zona 3: Acción única minimalista */}
-          <div className="flex items-center shrink-0">
-            {!isInstalled ? (
+          {/* Zona 3: Botón de instalación visible solo en navegador; desaparece al instalar la PWA */}
+          {!isInstalled && (
+            <div className="flex items-center shrink-0">
               <button
                 type="button"
                 onClick={handleInstallClick}
@@ -64,15 +64,8 @@ export const TopBar: React.FC = () => {
                 <Download className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
                 <span>Instalar</span>
               </button>
-            ) : (
-              <a
-                href="#historial"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-300 bg-zinc-900 border border-white/10 rounded-lg whitespace-nowrap shrink-0"
-              >
-                <span>Historial</span>
-              </a>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </header>
 

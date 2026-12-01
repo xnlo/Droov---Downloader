@@ -171,18 +171,24 @@ export default function App() {
     analyzeUrl(sampleUrl);
   };
 
-  const handleTriggerDownload = ({
+  const handleTriggerDownload = async ({
     downloadUrl,
     formatLabel,
     category,
+    filename,
     thumbnailOverride,
   }: {
     downloadUrl: string;
     formatLabel: string;
     category: 'video' | 'audio' | 'carousel';
+    filename?: string;
     thumbnailOverride?: string;
   }) => {
     if (!extractedMedia) return;
+    if (!downloadUrl) {
+      showToast('Este enlace solo tiene vista previa en modo web estático.');
+      return;
+    }
 
     setHistoryItems((prev) =>
       addHistoryEntry(prev, {
@@ -197,11 +203,39 @@ export default function App() {
       })
     );
 
-    showToast(`Descarga guardada: ${formatLabel}`);
+    if (/^https?:\/\//i.test(downloadUrl)) {
+      showToast(`Descargando: ${formatLabel}`);
+      try {
+        const res = await fetch(downloadUrl);
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || contentType.includes('text/html')) {
+          throw new Error('Respuesta no multimedia');
+        }
+        const blob = await res.blob();
+        if (blob.type.includes('text/html')) {
+          throw new Error('Archivo HTML bloqueado');
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = filename || `droov-${extractedMedia.platformId}.mp4`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+        showToast(`Descarga completada: ${formatLabel}`);
+        return;
+      } catch {
+        // Fallback directo al CDN si el navegador bloquea la lectura Blob por CORS
+        window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+    }
 
+    showToast(`Descarga guardada: ${formatLabel}`);
     const link = document.createElement('a');
     link.href = downloadUrl;
-    link.setAttribute('download', '');
+    link.setAttribute('download', filename || '');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

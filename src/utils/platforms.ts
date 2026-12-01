@@ -36,6 +36,8 @@ export interface VideoFormatOption {
   noWatermark: boolean;
   fileSizeEstimated: string;
   downloadUrl: string;
+  filename: string;
+  isAvailable?: boolean;
   recommended?: boolean;
 }
 
@@ -46,6 +48,8 @@ export interface AudioFormatOption {
   format: 'MP3' | 'M4A' | 'WAV';
   fileSizeEstimated: string;
   downloadUrl: string;
+  filename: string;
+  isAvailable?: boolean;
   recommended?: boolean;
 }
 
@@ -57,6 +61,8 @@ export interface CarouselItemOption {
   resolution: string;
   fileSizeEstimated: string;
   downloadUrl: string;
+  filename: string;
+  isAvailable?: boolean;
 }
 
 export interface ExtractedMedia {
@@ -68,12 +74,16 @@ export interface ExtractedMedia {
   author: string;
   authorHandle: string;
   thumbnail: string;
+  previewVideoUrl?: string;
+  embedUrl?: string;
   durationSeconds: number;
   durationFormatted: string;
   publishedAt: string;
   defaultTab: 'video' | 'audio' | 'carousel';
   isCarouselPost: boolean;
   supportsNoWatermark: boolean;
+  isStaticBrowserMode?: boolean;
+  extractionNotice?: string;
   videoFormats: VideoFormatOption[];
   audioFormats: AudioFormatOption[];
   carouselItems: CarouselItemOption[];
@@ -369,14 +379,61 @@ export interface RawMetadataInput {
   author?: string;
   authorHandle?: string;
   thumbnail?: string;
+  previewVideoUrl?: string;
+  embedUrl?: string;
   durationSeconds?: number;
   isCarousel?: boolean;
   directHdVideoUrl?: string;
   directSdVideoUrl?: string;
   directWatermarkVideoUrl?: string;
   directAudioUrl?: string;
+  hdVideoSizeBytes?: number;
+  sdVideoSizeBytes?: number;
+  wmVideoSizeBytes?: number;
   carouselImageUrls?: string[];
   preferDirectCdnUrl?: boolean;
+  isStaticBrowserMode?: boolean;
+  extractionNotice?: string;
+}
+
+function formatBytesLabel(bytes: number | undefined, fallback: string): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return fallback;
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function normalizeAbsoluteUrl(rawUrl?: string, baseOrigin?: string): string | undefined {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return undefined;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  if (trimmed.startsWith('/') && baseOrigin) return `${baseOrigin}${trimmed}`;
+  return undefined;
+}
+
+export function extractYouTubeVideoId(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes('youtu.be')) {
+      const id = parsed.pathname.split('/').filter(Boolean)[0];
+      return id || null;
+    }
+    if (host.includes('youtube.com')) {
+      const vParam = parsed.searchParams.get('v');
+      if (vParam) return vParam;
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      const markerIdx = parts.findIndex((p) => ['shorts', 'embed', 'live'].includes(p));
+      if (markerIdx !== -1 && parts[markerIdx + 1]) {
+        return parts[markerIdx + 1];
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 function buildDownloadHref(
@@ -384,8 +441,12 @@ function buildDownloadHref(
   encodedTitle: string,
   ext: string,
   remoteUrl?: string,
-  preferDirectCdnUrl?: boolean
+  preferDirectCdnUrl?: boolean,
+  isStaticBrowserMode?: boolean
 ): string {
+  if (isStaticBrowserMode) {
+    return remoteUrl && /^https?:\/\//i.test(remoteUrl) ? remoteUrl : '';
+  }
   if (preferDirectCdnUrl && remoteUrl) {
     return remoteUrl;
   }
@@ -393,10 +454,79 @@ function buildDownloadHref(
   return `/api/download?${baseQuery}&name=${encodedTitle}.${ext}${remoteParam}`;
 }
 
+async function fetchNoembedMetadata(
+  targetUrl: string,
+  signal: AbortSignal
+): Promise<{ title?: string; author?: string; thumbnail?: string; embedHtml?: string } | null> {
+  try {
+    const res = await fetch(
+      `https://noembed.com/embed?url=${encodeURIComponent(targetUrl)}`,
+      { signal, headers: { Accept: 'application/json' } }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      title?: string;
+      author_name?: string;
+      thumbnail_url?: string;
+      html?: string;
+      error?: string;
+    };
+    if (data.error) return null;
+    return {
+      title: data.title?.trim() || undefined,
+      author: data.author_name?.trim() || undefined,
+      thumbnail: normalizeAbsoluteUrl(data.thumbnail_url),
+      embedHtml: data.html,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchMicrolinkMetadata(
+  targetUrl: string,
+  signal: AbortSignal
+): Promise<{
+  title?: string;
+  author?: string;
+  thumbnail?: string;
+  videoUrl?: string;
+  audioUrl?: string;
+} | null> {
+  try {
+    const res = await fetch(
+      `https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}`,
+      { signal, headers: { Accept: 'application/json' } }
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      status?: string;
+      data?: {
+        title?: string;
+        author?: string;
+        publisher?: string;
+        image?: { url?: string };
+        video?: { url?: string };
+        audio?: { url?: string };
+      };
+    };
+    if (json.status !== 'success' || !json.data) return null;
+    return {
+      title: json.data.title?.trim() || undefined,
+      author: (json.data.author || json.data.publisher)?.trim() || undefined,
+      thumbnail: normalizeAbsoluteUrl(json.data.image?.url),
+      videoUrl: normalizeAbsoluteUrl(json.data.video?.url),
+      audioUrl: normalizeAbsoluteUrl(json.data.audio?.url),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Resolución directa en el navegador (CORS-compatible con TikWM y FxTwitter),
- * permitiendo que Droov funcione al 100% en Firebase Hosting gratuito (droov.web.app)
- * incluso sin servidor backend.
+ * Resolución directa en el navegador (CORS-compatible con TikWM, FxTwitter, Noembed y Microlink),
+ * permitiendo que Droov funcione en Firebase Hosting gratuito (droovx.web.app)
+ * con vistas previas reales y sin descargas .html falsas.
  */
 export async function resolveMediaInBrowser(rawUrl: string): Promise<ExtractedMedia> {
   const validation = validateSocialUrl(rawUrl);
@@ -404,7 +534,7 @@ export async function resolveMediaInBrowser(rawUrl: string): Promise<ExtractedMe
   const platformId = validation.platform?.id || 'tiktok';
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), 15000);
 
   try {
     if (platformId === 'tiktok') {
@@ -427,26 +557,47 @@ export async function resolveMediaInBrowser(rawUrl: string): Promise<ExtractedMe
             hdplay?: string;
             wmplay?: string;
             music?: string;
+            size?: number;
+            hd_size?: number;
+            wm_size?: number;
             images?: string[];
             author?: { nickname?: string; unique_id?: string };
           };
         };
         if (body.code === 0 && body.data) {
           const d = body.data;
-          const images = Array.isArray(d.images) ? d.images : [];
+          const origin = 'https://www.tikwm.com';
+          const images = (Array.isArray(d.images) ? d.images : [])
+            .map((img) => normalizeAbsoluteUrl(img, origin))
+            .filter((u): u is string => Boolean(u));
+          const hdUrl = normalizeAbsoluteUrl(d.hdplay, origin) || normalizeAbsoluteUrl(d.play, origin);
+          const sdUrl = normalizeAbsoluteUrl(d.play, origin) || hdUrl;
+          const wmUrl = normalizeAbsoluteUrl(d.wmplay, origin) || sdUrl;
+          const audioUrl = normalizeAbsoluteUrl(d.music, origin);
+          const thumbUrl =
+            normalizeAbsoluteUrl(d.cover, origin) ||
+            normalizeAbsoluteUrl(d.origin_cover, origin) ||
+            images[0] ||
+            '';
+
           return buildMediaExtractionResult(normalizedUrl, {
             title: d.title || 'Video de TikTok',
             author: d.author?.nickname || d.author?.unique_id || 'TikTok',
             authorHandle: d.author?.unique_id ? `@${d.author.unique_id}` : '@tiktok',
-            thumbnail: d.cover || d.origin_cover || images[0] || '',
+            thumbnail: thumbUrl,
+            previewVideoUrl: images.length === 0 ? sdUrl || hdUrl : undefined,
             durationSeconds: typeof d.duration === 'number' && d.duration > 0 ? d.duration : 45,
             isCarousel: images.length > 0,
-            directHdVideoUrl: d.hdplay || d.play,
-            directSdVideoUrl: d.play || d.hdplay,
-            directWatermarkVideoUrl: d.wmplay || d.play,
-            directAudioUrl: d.music,
+            directHdVideoUrl: hdUrl,
+            directSdVideoUrl: sdUrl,
+            directWatermarkVideoUrl: wmUrl,
+            directAudioUrl: audioUrl,
+            hdVideoSizeBytes: d.hd_size,
+            sdVideoSizeBytes: d.size,
+            wmVideoSizeBytes: d.wm_size,
             carouselImageUrls: images.length > 0 ? images : undefined,
             preferDirectCdnUrl: true,
+            isStaticBrowserMode: true,
           });
         }
       }
@@ -474,31 +625,153 @@ export async function resolveMediaInBrowser(rawUrl: string): Promise<ExtractedMe
           if (tweet) {
             const firstVideo = tweet.media?.videos?.[0];
             const photos = (tweet.media?.photos || [])
-              .map((p) => p.url)
+              .map((p) => normalizeAbsoluteUrl(p.url))
               .filter((u): u is string => Boolean(u));
+            const videoUrl = normalizeAbsoluteUrl(firstVideo?.url);
             return buildMediaExtractionResult(normalizedUrl, {
               title: tweet.text?.slice(0, 110) || 'Publicación de X',
               author: tweet.author?.name || 'X',
               authorHandle: tweet.author?.screen_name ? `@${tweet.author.screen_name}` : '@x',
-              thumbnail: firstVideo?.thumbnail_url || photos[0] || '',
+              thumbnail: normalizeAbsoluteUrl(firstVideo?.thumbnail_url) || photos[0] || '',
+              previewVideoUrl: videoUrl,
               durationSeconds: firstVideo?.duration ? Math.round(firstVideo.duration) : 30,
-              isCarousel: photos.length > 1 && !firstVideo,
-              directHdVideoUrl: firstVideo?.url,
-              directSdVideoUrl: firstVideo?.url,
+              isCarousel: photos.length > 1 && !videoUrl,
+              directHdVideoUrl: videoUrl,
+              directSdVideoUrl: videoUrl,
               carouselImageUrls: photos.length > 0 ? photos : undefined,
               preferDirectCdnUrl: true,
+              isStaticBrowserMode: true,
             });
           }
         }
       }
     }
+
+    if (platformId === 'youtube') {
+      const videoId = extractYouTubeVideoId(normalizedUrl);
+      const fallbackThumb = videoId
+        ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+        : undefined;
+      const embedUrl = videoId
+        ? `https://www.youtube.com/embed/${videoId}`
+        : undefined;
+      const noembed = await fetchNoembedMetadata(normalizedUrl, controller.signal);
+
+      return buildMediaExtractionResult(normalizedUrl, {
+        title: noembed?.title,
+        author: noembed?.author,
+        authorHandle: noembed?.author
+          ? `@${noembed.author.replace(/\s+/g, '').toLowerCase()}`
+          : undefined,
+        thumbnail: noembed?.thumbnail || fallbackThumb,
+        embedUrl,
+        preferDirectCdnUrl: true,
+        isStaticBrowserMode: true,
+        extractionNotice:
+          'Vista previa cargada. Para descargar archivos de YouTube directamente en MP4/MP3 se requiere conectar un servidor backend (npm run dev o Cobalt API).',
+      });
+    }
+
+    if (platformId === 'reddit') {
+      try {
+        const cleanRedditUrl = normalizedUrl.split('?')[0].replace(/\/$/, '');
+        const redditRes = await fetch(`${cleanRedditUrl}.json`, {
+          signal: controller.signal,
+          headers: { Accept: 'application/json' },
+        });
+        if (redditRes.ok) {
+          const json = (await redditRes.json()) as Array<{
+            data?: {
+              children?: Array<{
+                data?: {
+                  title?: string;
+                  author?: string;
+                  thumbnail?: string;
+                  url_overridden_by_dest?: string;
+                  secure_media?: {
+                    reddit_video?: { fallback_url?: string; duration?: number };
+                  };
+                };
+              }>;
+            };
+          }>;
+          const post = json?.[0]?.data?.children?.[0]?.data;
+          if (post) {
+            const rVideo = post.secure_media?.reddit_video;
+            const thumb = normalizeAbsoluteUrl(post.thumbnail);
+            const videoUrl = normalizeAbsoluteUrl(rVideo?.fallback_url);
+            const imageDest =
+              post.url_overridden_by_dest && /\.(jpg|jpeg|png|webp)(\?|$)/i.test(post.url_overridden_by_dest)
+                ? post.url_overridden_by_dest
+                : undefined;
+
+            return buildMediaExtractionResult(normalizedUrl, {
+              title: post.title,
+              author: post.author,
+              authorHandle: post.author ? `u/${post.author}` : undefined,
+              thumbnail: thumb || imageDest,
+              previewVideoUrl: videoUrl,
+              durationSeconds: rVideo?.duration || 35,
+              directHdVideoUrl: videoUrl,
+              directSdVideoUrl: videoUrl,
+              carouselImageUrls: imageDest ? [imageDest] : undefined,
+              preferDirectCdnUrl: true,
+              isStaticBrowserMode: true,
+            });
+          }
+        }
+      } catch {
+        // Continuar con Noembed / Microlink
+      }
+    }
+
+    // Fallback universal para Instagram, Facebook, Threads, Pinterest, Bluesky, Vimeo, SoundCloud, etc.
+    const noembed = ['vimeo', 'soundcloud', 'reddit'].includes(platformId)
+      ? await fetchNoembedMetadata(normalizedUrl, controller.signal)
+      : null;
+    const microlink = await fetchMicrolinkMetadata(normalizedUrl, controller.signal);
+
+    const resolvedThumb = microlink?.thumbnail || noembed?.thumbnail || '';
+    const resolvedTitle = microlink?.title || noembed?.title;
+    const resolvedAuthor = microlink?.author || noembed?.author;
+    const resolvedVideo = microlink?.videoUrl;
+    const resolvedAudio = microlink?.audioUrl;
+
+    let vimeoEmbed: string | undefined;
+    if (platformId === 'vimeo') {
+      const vimeoId = normalizedUrl.match(/vimeo\.com\/(\d+)/i)?.[1];
+      if (vimeoId) vimeoEmbed = `https://player.vimeo.com/video/${vimeoId}`;
+    }
+
+    return buildMediaExtractionResult(normalizedUrl, {
+      title: resolvedTitle,
+      author: resolvedAuthor,
+      authorHandle: resolvedAuthor
+        ? `@${resolvedAuthor.replace(/\s+/g, '_').toLowerCase()}`
+        : undefined,
+      thumbnail: resolvedThumb,
+      previewVideoUrl: resolvedVideo,
+      embedUrl: vimeoEmbed,
+      directHdVideoUrl: resolvedVideo,
+      directSdVideoUrl: resolvedVideo,
+      directAudioUrl: resolvedAudio,
+      preferDirectCdnUrl: true,
+      isStaticBrowserMode: true,
+      extractionNotice:
+        !resolvedVideo && !resolvedAudio
+          ? `Vista previa cargada para ${validation.platform?.name || 'esta plataforma'}. Esta red no expone el archivo MP4 directo al navegador por CORS; para descargarlo en archivo se requiere el servidor backend local o una API de Cobalt.`
+          : undefined,
+    });
   } catch {
-    // Continuar con el constructor local si hay timeout
+    return buildMediaExtractionResult(normalizedUrl, {
+      preferDirectCdnUrl: true,
+      isStaticBrowserMode: true,
+      extractionNotice:
+        'No se pudo obtener el flujo de descarga directo desde el navegador. Verifica el enlace o intenta de nuevo.',
+    });
   } finally {
     clearTimeout(timer);
   }
-
-  return buildMediaExtractionResult(normalizedUrl);
 }
 
 export function buildMediaExtractionResult(
@@ -554,15 +827,58 @@ export function buildMediaExtractionResult(
   const durationSeconds = meta?.durationSeconds || (platform.id === 'youtube' ? 214 : 48);
   const thumbnail = meta?.thumbnail?.trim() || '';
 
-  const encodedTitle = encodeURIComponent(
-    title.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 45) || 'droov-media'
-  );
+  const slugBase =
+    title.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 45) ||
+    'droov-media';
+  const encodedTitle = encodeURIComponent(slugBase);
 
+  const isStatic = Boolean(meta?.isStaticBrowserMode);
   const hdStream = meta?.directHdVideoUrl || meta?.directSdVideoUrl;
   const sdStream = meta?.directSdVideoUrl || meta?.directHdVideoUrl;
   const wmStream = meta?.directWatermarkVideoUrl || sdStream;
-  const audioStream = meta?.directAudioUrl || hdStream;
+  const audioStream = meta?.directAudioUrl || (isStatic ? undefined : hdStream);
   const direct = meta?.preferDirectCdnUrl;
+
+  const hdHref = buildDownloadHref(
+    `type=video&quality=1080p&wm=0&platform=${platform.id}`,
+    `${encodedTitle}-1080p-sin-marca`,
+    'mp4',
+    hdStream,
+    direct,
+    isStatic
+  );
+  const uhdHref = buildDownloadHref(
+    `type=video&quality=2160p&wm=0&platform=${platform.id}`,
+    `${encodedTitle}-4k-sin-marca`,
+    'mp4',
+    hdStream,
+    direct,
+    isStatic
+  );
+  const sdHref = buildDownloadHref(
+    `type=video&quality=720p&wm=0&platform=${platform.id}`,
+    `${encodedTitle}-720p-sin-marca`,
+    'mp4',
+    sdStream,
+    direct,
+    isStatic
+  );
+  const ldHref = buildDownloadHref(
+    `type=video&quality=480p&wm=0&platform=${platform.id}`,
+    `${encodedTitle}-480p`,
+    'mp4',
+    sdStream,
+    direct,
+    isStatic
+  );
+  const wmHref = buildDownloadHref(
+    `type=video&quality=1080p&wm=1&platform=${platform.id}`,
+    `${encodedTitle}-con-marca`,
+    'mp4',
+    wmStream,
+    direct,
+    isStatic
+  );
 
   const videoFormats: VideoFormatOption[] = [
     {
@@ -572,14 +888,10 @@ export function buildMediaExtractionResult(
       container: 'MP4',
       codec: 'H.264 · 60fps',
       noWatermark: true,
-      fileSizeEstimated: '18.4 MB',
-      downloadUrl: buildDownloadHref(
-        `type=video&quality=1080p&wm=0&platform=${platform.id}`,
-        `${encodedTitle}-1080p-sin-marca`,
-        'mp4',
-        hdStream,
-        direct
-      ),
+      fileSizeEstimated: formatBytesLabel(meta?.hdVideoSizeBytes, '18.4 MB'),
+      downloadUrl: hdHref,
+      filename: `${slugBase}-1080p-sin-marca.mp4`,
+      isAvailable: Boolean(hdHref),
       recommended: true,
     },
     {
@@ -589,14 +901,10 @@ export function buildMediaExtractionResult(
       container: 'MP4',
       codec: 'HEVC · HDR',
       noWatermark: true,
-      fileSizeEstimated: '42.6 MB',
-      downloadUrl: buildDownloadHref(
-        `type=video&quality=2160p&wm=0&platform=${platform.id}`,
-        `${encodedTitle}-4k-sin-marca`,
-        'mp4',
-        hdStream,
-        direct
-      ),
+      fileSizeEstimated: formatBytesLabel(meta?.hdVideoSizeBytes, '42.6 MB'),
+      downloadUrl: uhdHref,
+      filename: `${slugBase}-4k-sin-marca.mp4`,
+      isAvailable: Boolean(uhdHref),
     },
     {
       id: `${shortId}-720p-nowm`,
@@ -605,14 +913,10 @@ export function buildMediaExtractionResult(
       container: 'MP4',
       codec: 'H.264 · 30fps',
       noWatermark: true,
-      fileSizeEstimated: '9.2 MB',
-      downloadUrl: buildDownloadHref(
-        `type=video&quality=720p&wm=0&platform=${platform.id}`,
-        `${encodedTitle}-720p-sin-marca`,
-        'mp4',
-        sdStream,
-        direct
-      ),
+      fileSizeEstimated: formatBytesLabel(meta?.sdVideoSizeBytes, '9.2 MB'),
+      downloadUrl: sdHref,
+      filename: `${slugBase}-720p-sin-marca.mp4`,
+      isAvailable: Boolean(sdHref),
     },
     {
       id: `${shortId}-480p-nowm`,
@@ -621,14 +925,10 @@ export function buildMediaExtractionResult(
       container: 'MP4',
       codec: 'H.264 · 30fps',
       noWatermark: true,
-      fileSizeEstimated: '4.7 MB',
-      downloadUrl: buildDownloadHref(
-        `type=video&quality=480p&wm=0&platform=${platform.id}`,
-        `${encodedTitle}-480p`,
-        'mp4',
-        sdStream,
-        direct
-      ),
+      fileSizeEstimated: formatBytesLabel(meta?.sdVideoSizeBytes, '4.7 MB'),
+      downloadUrl: ldHref,
+      filename: `${slugBase}-480p.mp4`,
+      isAvailable: Boolean(ldHref),
     },
     {
       id: `${shortId}-1080p-wm`,
@@ -637,16 +937,45 @@ export function buildMediaExtractionResult(
       container: 'MP4',
       codec: 'H.264',
       noWatermark: false,
-      fileSizeEstimated: '17.1 MB',
-      downloadUrl: buildDownloadHref(
-        `type=video&quality=1080p&wm=1&platform=${platform.id}`,
-        `${encodedTitle}-con-marca`,
-        'mp4',
-        wmStream,
-        direct
-      ),
+      fileSizeEstimated: formatBytesLabel(meta?.wmVideoSizeBytes, '17.1 MB'),
+      downloadUrl: wmHref,
+      filename: `${slugBase}-con-marca.mp4`,
+      isAvailable: Boolean(wmHref),
     },
   ];
+
+  const mp3_320 = buildDownloadHref(
+    `type=audio&bitrate=320k&format=mp3&platform=${platform.id}`,
+    `${encodedTitle}-320kbps`,
+    'mp3',
+    audioStream,
+    direct,
+    isStatic
+  );
+  const m4a_256 = buildDownloadHref(
+    `type=audio&bitrate=256k&format=m4a&platform=${platform.id}`,
+    `${encodedTitle}-256kbps`,
+    'm4a',
+    audioStream,
+    direct,
+    isStatic
+  );
+  const mp3_192 = buildDownloadHref(
+    `type=audio&bitrate=192k&format=mp3&platform=${platform.id}`,
+    `${encodedTitle}-192kbps`,
+    'mp3',
+    audioStream,
+    direct,
+    isStatic
+  );
+  const mp3_128 = buildDownloadHref(
+    `type=audio&bitrate=128k&format=mp3&platform=${platform.id}`,
+    `${encodedTitle}-128kbps`,
+    'mp3',
+    audioStream,
+    direct,
+    isStatic
+  );
 
   const audioFormats: AudioFormatOption[] = [
     {
@@ -655,13 +984,9 @@ export function buildMediaExtractionResult(
       bitrate: '320 kbps',
       format: 'MP3',
       fileSizeEstimated: '5.4 MB',
-      downloadUrl: buildDownloadHref(
-        `type=audio&bitrate=320k&format=mp3&platform=${platform.id}`,
-        `${encodedTitle}-320kbps`,
-        'mp3',
-        audioStream,
-        direct
-      ),
+      downloadUrl: mp3_320,
+      filename: `${slugBase}-320kbps.mp3`,
+      isAvailable: Boolean(mp3_320),
       recommended: true,
     },
     {
@@ -670,13 +995,9 @@ export function buildMediaExtractionResult(
       bitrate: '256 kbps',
       format: 'M4A',
       fileSizeEstimated: '4.1 MB',
-      downloadUrl: buildDownloadHref(
-        `type=audio&bitrate=256k&format=m4a&platform=${platform.id}`,
-        `${encodedTitle}-256kbps`,
-        'm4a',
-        audioStream,
-        direct
-      ),
+      downloadUrl: m4a_256,
+      filename: `${slugBase}-256kbps.m4a`,
+      isAvailable: Boolean(m4a_256),
     },
     {
       id: `${shortId}-mp3-192`,
@@ -684,13 +1005,9 @@ export function buildMediaExtractionResult(
       bitrate: '192 kbps',
       format: 'MP3',
       fileSizeEstimated: '3.2 MB',
-      downloadUrl: buildDownloadHref(
-        `type=audio&bitrate=192k&format=mp3&platform=${platform.id}`,
-        `${encodedTitle}-192kbps`,
-        'mp3',
-        audioStream,
-        direct
-      ),
+      downloadUrl: mp3_192,
+      filename: `${slugBase}-192kbps.mp3`,
+      isAvailable: Boolean(mp3_192),
     },
     {
       id: `${shortId}-mp3-128`,
@@ -698,13 +1015,9 @@ export function buildMediaExtractionResult(
       bitrate: '128 kbps',
       format: 'MP3',
       fileSizeEstimated: '2.1 MB',
-      downloadUrl: buildDownloadHref(
-        `type=audio&bitrate=128k&format=mp3&platform=${platform.id}`,
-        `${encodedTitle}-128kbps`,
-        'mp3',
-        audioStream,
-        direct
-      ),
+      downloadUrl: mp3_128,
+      filename: `${slugBase}-128kbps.mp3`,
+      isAvailable: Boolean(mp3_128),
     },
   ];
 
@@ -712,11 +1025,23 @@ export function buildMediaExtractionResult(
   const sourceSlides =
     hasRealCarouselImages && meta?.carouselImageUrls
       ? meta.carouselImageUrls
-      : [slideThumb, slideThumb, slideThumb, slideThumb];
+      : isStatic
+        ? slideThumb
+          ? [slideThumb]
+          : []
+        : [slideThumb, slideThumb, slideThumb, slideThumb];
 
   const carouselItems: CarouselItemOption[] = sourceSlides.map((imgUrl, idx) => {
     const index = idx + 1;
     const numStr = String(index).padStart(2, '0');
+    const slideHref = buildDownloadHref(
+      `type=image&slide=${index}&platform=${platform.id}`,
+      `${encodedTitle}-slide-${numStr}`,
+      'jpg',
+      imgUrl || undefined,
+      direct,
+      isStatic
+    );
     return {
       id: `${shortId}-slide-${index}`,
       index,
@@ -724,13 +1049,9 @@ export function buildMediaExtractionResult(
       imageUrl: imgUrl || slideThumb,
       resolution: '2160×1620 HD',
       fileSizeEstimated: '2.4 MB',
-      downloadUrl: buildDownloadHref(
-        `type=image&slide=${index}&platform=${platform.id}`,
-        `${encodedTitle}-slide-${numStr}`,
-        'jpg',
-        imgUrl || undefined,
-        direct
-      ),
+      downloadUrl: slideHref,
+      filename: `${slugBase}-slide-${numStr}.jpg`,
+      isAvailable: Boolean(slideHref),
     };
   });
 
@@ -749,17 +1070,25 @@ export function buildMediaExtractionResult(
     author,
     authorHandle,
     thumbnail,
+    previewVideoUrl: meta?.previewVideoUrl || (!isCarouselFromUrl ? hdStream : undefined),
+    embedUrl: meta?.embedUrl,
     durationSeconds,
     durationFormatted: formatDuration(durationSeconds),
     publishedAt: 'Hace instantes',
     defaultTab,
     isCarouselPost: isCarouselFromUrl || platform.supportsCarousel,
     supportsNoWatermark: platform.supportsNoWatermark,
+    isStaticBrowserMode: isStatic,
+    extractionNotice: meta?.extractionNotice,
     videoFormats,
     audioFormats,
     carouselItems,
-    carouselZipUrl: `/api/download?type=zip&platform=${platform.id}&name=${encodedTitle}-carrusel-completo.zip`,
-    carouselSlideshowMp4Url: `/api/download?type=slideshow&platform=${platform.id}&name=${encodedTitle}-slideshow-audio.mp4`,
+    carouselZipUrl: isStatic
+      ? ''
+      : `/api/download?type=zip&platform=${platform.id}&name=${encodedTitle}-carrusel-completo.zip`,
+    carouselSlideshowMp4Url: isStatic
+      ? ''
+      : `/api/download?type=slideshow&platform=${platform.id}&name=${encodedTitle}-slideshow-audio.mp4`,
   };
 }
 

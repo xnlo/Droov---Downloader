@@ -5,6 +5,7 @@ import {
   detectPlatformFromUrl,
   validateSocialUrl,
   buildMediaExtractionResult,
+  extractYouTubeVideoId,
   addHistoryEntry,
   filterHistoryEntries,
 } from './platforms';
@@ -111,4 +112,42 @@ test('addHistoryEntry y filterHistoryEntries deduplican y filtran correctamente'
   const onlyYoutube = filterHistoryEntries(withYoutube, 'youtube', '');
   assert.equal(onlyYoutube.length, 1);
   assert.equal(onlyYoutube[0].platformId, 'youtube');
+});
+
+test('modo estático nunca genera rutas /api/download ni enlaces falsos y extrae IDs de YouTube', () => {
+  assert.equal(extractYouTubeVideoId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(
+    extractYouTubeVideoId('https://www.youtube.com/shorts/abcDEF12345'),
+    'abcDEF12345'
+  );
+
+  const staticNoStream = buildMediaExtractionResult(
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    {
+      isStaticBrowserMode: true,
+      preferDirectCdnUrl: true,
+      embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    }
+  );
+  assert.equal(staticNoStream.videoFormats.every((v) => v.downloadUrl === ''), true);
+  assert.equal(staticNoStream.carouselZipUrl, '');
+  assert.equal(staticNoStream.carouselSlideshowMp4Url, '');
+
+  const staticWithStream = buildMediaExtractionResult(
+    'https://www.tiktok.com/@tiktok/video/7106594312292453675',
+    {
+      isStaticBrowserMode: true,
+      preferDirectCdnUrl: true,
+      directHdVideoUrl: 'https://cdn.example.com/video-hd.mp4',
+      directAudioUrl: 'https://cdn.example.com/audio.mp3',
+    }
+  );
+  assert.equal(
+    staticWithStream.videoFormats[0].downloadUrl,
+    'https://cdn.example.com/video-hd.mp4'
+  );
+  assert.equal(
+    staticWithStream.audioFormats[0].downloadUrl,
+    'https://cdn.example.com/audio.mp3'
+  );
 });
