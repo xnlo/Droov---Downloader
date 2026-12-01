@@ -4,10 +4,8 @@
     "public": "dist",
     "ignore": [
       "firebase.json",
-      "**/Droov.apk",
-      "**/node_modules/**",
-      "**/.git/**",
-      "**/.DS_Store"
+      "**/.*",
+      "**/node_modules/**"
     ],
     "rewrites": [
       {
@@ -17,28 +15,11 @@
     ],
     "headers": [
       {
-        "source": "/.well-known/assetlinks.json",
+        "source": "/manifest.webmanifest",
         "headers": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
           {
             "key": "Cache-Control",
             "value": "no-cache"
-          }
-        ]
-      },
-      {
-        "source": "/Droov.apk",
-        "headers": [
-          {
-            "key": "Content-Type",
-            "value": "application/vnd.android.package-archive"
-          },
-          {
-            "key": "Content-Disposition",
-            "value": "attachment; filename=\"Droov.apk\""
           }
         ]
       },

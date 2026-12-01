@@ -3,11 +3,8 @@ import { Download, X, Smartphone, Monitor } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { DroovLogo } from './DroovLogo';
 
-const APK_DOWNLOAD_URL =
-  'https://raw.githubusercontent.com/xnlo/Droov---Downloader/main/public/Droov.apk';
-
 export const TopBar: React.FC = () => {
-  const { isInstallable, isInstalled, isAndroid, install } = usePWAInstall();
+  const { isInstallable, isInstalled, install } = usePWAInstall();
   const [showInstallModal, setShowInstallModal] = useState(false);
 
   const handleInstallClick = async () => {
@@ -56,28 +53,17 @@ export const TopBar: React.FC = () => {
             </a>
           </nav>
 
-          {/* Zona 3: Descargar APK (Android) o Instalar PWA (solo visible en navegador; desaparece en la app instalada) */}
+          {/* Zona 3: Botón de instalación PWA solo visible en navegador; desaparece al instalar */}
           {!isInstalled && (
             <div className="flex items-center shrink-0">
-              {isAndroid ? (
-                <a
-                  href={APK_DOWNLOAD_URL}
-                  download="Droov.apk"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-zinc-900 hover:bg-zinc-800 border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
-                  <span>Descargar App</span>
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleInstallClick}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-zinc-900 hover:bg-zinc-800 border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
-                  <span>Descargar App</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-zinc-900 hover:bg-zinc-800 border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+                <span>Instalar</span>
+              </button>
             </div>
           )}
         </div>
@@ -93,7 +79,7 @@ export const TopBar: React.FC = () => {
           <div className="w-full max-w-sm rounded-xl bg-[#0A0A0D] border border-white/15 p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <h2 id="pwa-modal-title" className="text-base font-display font-bold text-white">
-                Descargar Droov App
+                Instalar Droov
               </h2>
               <button
                 type="button"
@@ -106,34 +92,36 @@ export const TopBar: React.FC = () => {
             </div>
 
             <div className="mt-4 space-y-3 text-xs text-zinc-300">
-              <div className="p-3 rounded-lg bg-zinc-900/80 border border-white/[0.08] space-y-2">
+              <div className="p-3 rounded-lg bg-zinc-900/80 border border-white/[0.08] space-y-1.5">
                 <div className="flex items-center gap-2 text-white font-semibold">
                   <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Android (APK oficial)</span>
+                  <span>Android (Chrome)</span>
                 </div>
                 <p className="text-zinc-400 leading-relaxed">
-                  Descarga e instala el paquete directo de Android sin usar el navegador.
+                  Toca el menú <strong>⋮</strong> arriba a la derecha en Chrome y elige{' '}
+                  <strong>Instalar aplicación</strong> (o <strong>Añadir a pantalla de inicio</strong>).
                 </p>
-                <a
-                  href={APK_DOWNLOAD_URL}
-                  download="Droov.apk"
-                  onClick={() => setShowInstallModal(false)}
-                  className="inline-flex items-center justify-center gap-1.5 w-full px-3 py-2 text-xs font-semibold text-black bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Descargar Droov.apk (1.1 MB)</span>
-                </a>
+              </div>
+
+              <div className="p-3 rounded-lg bg-zinc-900/80 border border-white/[0.08] space-y-1.5">
+                <div className="flex items-center gap-2 text-white font-semibold">
+                  <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>iPhone / iPad (Safari)</span>
+                </div>
+                <p className="text-zinc-400 leading-relaxed">
+                  Pulsa <strong>Compartir</strong> y selecciona{' '}
+                  <strong>Añadir a pantalla de inicio</strong>.
+                </p>
               </div>
 
               <div className="p-3 rounded-lg bg-zinc-900/80 border border-white/[0.08] space-y-1.5">
                 <div className="flex items-center gap-2 text-white font-semibold">
                   <Monitor className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>iOS / Escritorio (PWA)</span>
+                  <span>Escritorio (Chrome / Edge)</span>
                 </div>
                 <p className="text-zinc-400 leading-relaxed">
-                  En iPhone pulsa <strong>Compartir</strong> y elige{' '}
-                  <strong>Añadir a pantalla de inicio</strong>. En Chrome/Edge usa el icono de
-                  instalación en la barra de direcciones.
+                  Haz clic en el icono de instalación situado a la derecha de la barra de
+                  direcciones.
                 </p>
               </div>
             </div>
