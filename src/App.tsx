@@ -242,6 +242,11 @@ export default function App() {
       try {
         const res = await fetch(downloadUrl);
         const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const errPayload = (await res.json().catch(() => null)) as { error?: string } | null;
+          showToast(errPayload?.error || 'No se pudo descargar el archivo desde el servidor.');
+          return;
+        }
         if (!res.ok || contentType.includes('text/html')) {
           throw new Error('Respuesta no multimedia');
         }

@@ -500,22 +500,76 @@ async function resolveRealPlatformMedia(
       }
     }
 
-    // 5. YouTube: primero Innertube (<1s, sin gastar RAM), luego yt-dlp solo si hay cookies o como último recurso ligero
+    // 5. YouTube: Innertube rápido (<2.5s), oEmbed (<0.5s) y enlace directo a /api/ytdlp si hay cookies configuradas
     const ytId = platformId === 'youtube' ? extractYouTubeVideoId(url) : null;
     const ytEmbed = ytId ? `https://www.youtube.com/embed/${ytId}` : undefined;
 
     if (ytId) {
-      const innertubeMeta = await tryYouTubeInnertube(ytId);
+      const [innertubeMeta, oembedMeta] = await Promise.all([
+        tryYouTubeInnertube(ytId),
+        fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`, {
+          signal: AbortSignal.timeout(5000),
+          headers: { 'User-Agent': 'DroovMediaExtractor/1.0' },
+        })
+          .then(async (r) => (r.ok ? ((await r.json()) as Record<string, unknown>) : null))
+          .catch(() => null),
+      ]);
+
       if (innertubeMeta) {
         return innertubeMeta;
       }
-      // Solo intentar yt-dlp en YouTube si el usuario configuró cookies (evita OOM en 512MB)
-      if (process.env.YTDLP_COOKIES_B64) {
-        const ytdlpMeta = await tryYtdlpMetadata(url);
-        if (ytdlpMeta) {
-          return { ...ytdlpMeta, embedUrl: ytEmbed };
-        }
+
+      const oembedTitle =
+        typeof oembedMeta?.title === 'string' && oembedMeta.title.trim()
+          ? oembedMeta.title.trim()
+          : undefined;
+      const oembedAuthor =
+        typeof oembedMeta?.author_name === 'string' && oembedMeta.author_name.trim()
+          ? oembedMeta.author_name.trim()
+          : undefined;
+      const oembedThumb =
+        typeof oembedMeta?.thumbnail_url === 'string' && oembedMeta.thumbnail_url.trim()
+          ? oembedMeta.thumbnail_url.trim()
+          : `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+
+      if (process.env.YTDLP_COOKIES_B64?.trim() && (await isYtdlpAvailable())) {
+        const titleForSlug = oembedTitle || `youtube-${ytId}`;
+        const slug =
+          titleForSlug
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/gi, '-')
+            .replace(/^-|-$/g, '')
+            .slice(0, 45) || 'droov-youtube';
+
+        return {
+          title: oembedTitle,
+          author: oembedAuthor,
+          authorHandle: oembedAuthor
+            ? `@${oembedAuthor.replace(/\s+/g, '_').toLowerCase()}`
+            : undefined,
+          thumbnail: oembedThumb,
+          embedUrl: ytEmbed,
+          directHdVideoUrl: buildYtdlpEndpointHref(url, 'video', '1080', slug),
+          directSdVideoUrl: buildYtdlpEndpointHref(url, 'video', '720', slug),
+          directWatermarkVideoUrl: buildYtdlpEndpointHref(url, 'video', '720', slug),
+          directAudioUrl: buildYtdlpEndpointHref(url, 'audio', '320', slug),
+          preferDirectCdnUrl: true,
+        };
       }
+
+      return {
+        title: oembedTitle,
+        author: oembedAuthor,
+        authorHandle: oembedAuthor
+          ? `@${oembedAuthor.replace(/\s+/g, '_').toLowerCase()}`
+          : undefined,
+        thumbnail: oembedThumb,
+        embedUrl: ytEmbed,
+        isStaticBrowserMode: true,
+        preferDirectCdnUrl: true,
+        extractionNotice:
+          'Vista previa cargada. YouTube está bloqueando la IP del servidor en la nube; configura COBALT_API_URL o YTDLP_COOKIES_B64 en Render para habilitar la descarga directa.',
+      };
     } else {
       const ytdlpMeta = await tryYtdlpMetadata(url);
       if (ytdlpMeta) {
@@ -631,7 +685,8 @@ async function startServer() {
     res.json({
       status: 'ok',
       ytdlpAvailable: ytdlp,
-      ytdlpError: ytdlp ? null : lastYtdlpError,
+      hasCookies: Boolean(process.env.YTDLP_COOKIES_B64?.trim()),
+      ytdlpError: lastYtdlpError,
       innertubeStatus: lastInnertubeStatus,
     });
   });
@@ -686,10 +741,6 @@ async function startServer() {
 
     try {
       const cookiesArgs = getYtdlpCookiesArgs();
-      const extractorClients =
-        cookiesArgs.length > 0
-          ? 'youtube:player_client=tv,mweb,web'
-          : 'youtube:player_client=android_vr,ios,tv,web';
 
       const args =
         kind === 'audio'
@@ -697,8 +748,6 @@ async function startServer() {
               '--no-warnings',
               '--no-playlist',
               '--no-cache-dir',
-              '--extractor-args',
-              extractorClients,
               ...cookiesArgs,
               '-x',
               '--audio-format',
@@ -713,8 +762,6 @@ async function startServer() {
               '--no-warnings',
               '--no-playlist',
               '--no-cache-dir',
-              '--extractor-args',
-              extractorClients,
               ...cookiesArgs,
               '-f',
               `bv*[height<=${maxHeight}][ext=mp4]+ba[ext=m4a]/b[height<=${maxHeight}][ext=mp4]/bv*+ba/b`,
@@ -758,9 +805,17 @@ async function startServer() {
       stream.pipe(res);
     } catch (error) {
       cleanup();
-      console.error('[api/ytdlp] Error:', error);
+      const errDetail =
+        error && typeof error === 'object' && 'stderr' in error
+          ? String((error as { stderr?: string }).stderr || '')
+          : error instanceof Error
+            ? error.message
+            : String(error);
+      lastYtdlpError = errDetail.slice(0, 500);
+      console.error('[api/ytdlp] Error:', lastYtdlpError);
       res.status(502).json({
         error: 'No se pudo descargar el medio desde la plataforma de origen.',
+        detail: lastYtdlpError,
       });
     }
   });
