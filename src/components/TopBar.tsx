@@ -3,6 +3,9 @@ import { Download, X, Smartphone, Monitor } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { DroovLogo } from './DroovLogo';
 
+const APK_DOWNLOAD_URL =
+  'https://raw.githubusercontent.com/xnlo/Droov---Downloader/main/public/Droov.apk';
+
 export const TopBar: React.FC = () => {
   const { isInstallable, isInstalled, isAndroid, install } = usePWAInstall();
   const [showInstallModal, setShowInstallModal] = useState(false);
@@ -58,7 +61,7 @@ export const TopBar: React.FC = () => {
             <div className="flex items-center shrink-0">
               {isAndroid ? (
                 <a
-                  href="/Droov.apk"
+                  href={APK_DOWNLOAD_URL}
                   download="Droov.apk"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-zinc-900 hover:bg-zinc-800 border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
@@ -112,7 +115,7 @@ export const TopBar: React.FC = () => {
                   Descarga e instala el paquete directo de Android sin usar el navegador.
                 </p>
                 <a
-                  href="/Droov.apk"
+                  href={APK_DOWNLOAD_URL}
                   download="Droov.apk"
                   onClick={() => setShowInstallModal(false)}
                   className="inline-flex items-center justify-center gap-1.5 w-full px-3 py-2 text-xs font-semibold text-black bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors"

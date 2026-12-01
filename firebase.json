@@ -4,6 +4,7 @@
     "public": "dist",
     "ignore": [
       "firebase.json",
+      "**/Droov.apk",
       "**/node_modules/**",
       "**/.git/**",
       "**/.DS_Store"
