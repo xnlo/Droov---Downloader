@@ -81,15 +81,23 @@ export default function App() {
       }
 
       setIsLoading(true);
-      const apiBase = (
+      const envApiBase = (
         (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || ''
       ).replace(/\/$/, '');
+      const isFirebaseHost =
+        typeof window !== 'undefined' &&
+        (/\.(web\.app|firebaseapp\.com)$/i.test(window.location.hostname));
+      const apiBase = envApiBase || (isFirebaseHost ? 'https://droov-api.onrender.com' : '');
       try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 45000);
         const response = await fetch(`${apiBase}/api/extract`, {
           method: 'POST',
+          signal: controller.signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: validation.normalizedUrl }),
         });
+        clearTimeout(timeoutId);
 
         if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
           const data: ExtractedMedia = await response.json();

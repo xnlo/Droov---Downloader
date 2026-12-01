@@ -20,16 +20,19 @@ const __dirname = path.dirname(__filename);
 
 const YTDLP_BIN = process.env.YTDLP_PATH || 'yt-dlp';
 let ytdlpAvailableCache: boolean | null = null;
+let lastYtdlpError: string | null = null;
 
 async function isYtdlpAvailable(): Promise<boolean> {
-  if (ytdlpAvailableCache !== null) return ytdlpAvailableCache;
+  if (ytdlpAvailableCache === true) return true;
   try {
-    await execFileAsync(YTDLP_BIN, ['--version'], { timeout: 3000 });
+    await execFileAsync(YTDLP_BIN, ['--version'], { timeout: 15000 });
     ytdlpAvailableCache = true;
-  } catch {
-    ytdlpAvailableCache = false;
+    lastYtdlpError = null;
+    return true;
+  } catch (err) {
+    lastYtdlpError = err instanceof Error ? err.message : String(err);
+    return false;
   }
-  return ytdlpAvailableCache;
 }
 
 function createSolidPngBuffer(width: number, height: number, r: number, g: number, b: number): Buffer {
@@ -121,8 +124,16 @@ async function tryYtdlpMetadata(url: string): Promise<RawMetadataInput | null> {
   try {
     const { stdout } = await execFileAsync(
       YTDLP_BIN,
-      ['--dump-single-json', '--no-warnings', '--no-playlist', '--skip-download', url],
-      { timeout: 15000, maxBuffer: 8 * 1024 * 1024 }
+      [
+        '--dump-single-json',
+        '--no-warnings',
+        '--no-playlist',
+        '--skip-download',
+        '--extractor-args',
+        'youtube:player_client=android_vr,ios,tv,web',
+        url,
+      ],
+      { timeout: 25000, maxBuffer: 8 * 1024 * 1024 }
     );
     const info = JSON.parse(stdout) as {
       title?: string;
@@ -158,9 +169,111 @@ async function tryYtdlpMetadata(url: string): Promise<RawMetadataInput | null> {
       directAudioUrl: buildYtdlpEndpointHref(url, 'audio', '320', slug),
       preferDirectCdnUrl: true,
     };
-  } catch {
+  } catch (err) {
+    lastYtdlpError = err instanceof Error ? err.message : String(err);
     return null;
   }
+}
+
+async function tryYouTubeInnertube(videoId: string): Promise<RawMetadataInput | null> {
+  const clients = [
+    {
+      context: {
+        client: {
+          clientName: 'ANDROID_VR',
+          clientVersion: '1.62.27',
+          androidSdkVersion: 32,
+          deviceMake: 'Oculus',
+          deviceModel: 'Quest 3',
+          osName: 'Android',
+          osVersion: '12',
+          hl: 'es',
+          gl: 'US',
+        },
+      },
+      userAgent: 'com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12; GB) gzip',
+    },
+    {
+      context: {
+        client: {
+          clientName: 'IOS',
+          clientVersion: '20.10.4',
+          deviceMake: 'Apple',
+          deviceModel: 'iPhone16,2',
+          osName: 'iPhone',
+          osVersion: '18.3.2.22D82',
+          hl: 'es',
+          gl: 'US',
+        },
+      },
+      userAgent: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
+    },
+  ];
+
+  for (const client of clients) {
+    try {
+      const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': client.userAgent,
+        },
+        body: JSON.stringify({
+          videoId,
+          context: client.context,
+          contentCheckOk: true,
+          racyCheckOk: true,
+        }),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        playabilityStatus?: { status?: string };
+        videoDetails?: {
+          title?: string;
+          author?: string;
+          lengthSeconds?: string;
+          thumbnail?: { thumbnails?: Array<{ url?: string }> };
+        };
+        streamingData?: {
+          formats?: Array<{ url?: string; mimeType?: string; height?: number }>;
+          adaptiveFormats?: Array<{ url?: string; mimeType?: string; bitrate?: number }>;
+        };
+      };
+
+      if (data.playabilityStatus?.status !== 'OK' || !data.streamingData) continue;
+      const progressiveMp4 = (data.streamingData.formats || [])
+        .filter((f) => f.url && (!f.mimeType || f.mimeType.includes('video/mp4')))
+        .sort((a, b) => (b.height || 0) - (a.height || 0));
+      const adaptiveAudio = (data.streamingData.adaptiveFormats || [])
+        .filter((f) => f.url && f.mimeType?.includes('audio/'))
+        .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+
+      const bestVideo = progressiveMp4[0]?.url;
+      const bestAudio = adaptiveAudio[0]?.url || bestVideo;
+      if (!bestVideo && !bestAudio) continue;
+
+      const thumbs = data.videoDetails?.thumbnail?.thumbnails || [];
+      const bestThumb = thumbs[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+      const durationSec = Number(data.videoDetails?.lengthSeconds || 0) || undefined;
+
+      return {
+        title: data.videoDetails?.title,
+        author: data.videoDetails?.author,
+        authorHandle: data.videoDetails?.author
+          ? `@${data.videoDetails.author.replace(/\s+/g, '').toLowerCase()}`
+          : undefined,
+        thumbnail: bestThumb,
+        durationSeconds: durationSec,
+        embedUrl: `https://www.youtube.com/embed/${videoId}`,
+        directHdVideoUrl: bestVideo,
+        directSdVideoUrl: progressiveMp4[progressiveMp4.length - 1]?.url || bestVideo,
+        directAudioUrl: bestAudio,
+      };
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 /**
@@ -355,15 +468,22 @@ async function resolveRealPlatformMedia(
     }
 
     // 5. yt-dlp nativo (YouTube, Instagram, Facebook, Pinterest, Threads, SoundCloud, Vimeo, etc.)
-    const ytdlpMeta = await tryYtdlpMetadata(url);
     const ytId = platformId === 'youtube' ? extractYouTubeVideoId(url) : null;
     const ytEmbed = ytId ? `https://www.youtube.com/embed/${ytId}` : undefined;
+    const ytdlpMeta = await tryYtdlpMetadata(url);
 
     if (ytdlpMeta) {
       return {
         ...ytdlpMeta,
         embedUrl: ytEmbed,
       };
+    }
+
+    if (ytId) {
+      const innertubeMeta = await tryYouTubeInnertube(ytId);
+      if (innertubeMeta) {
+        return innertubeMeta;
+      }
     }
 
     // 6. oEmbed + OpenGraph fallback si yt-dlp no pudo extraer (por ejemplo bloqueo temporal)
@@ -469,7 +589,7 @@ async function startServer() {
 
   app.get('/api/health', async (_req, res) => {
     const ytdlp = await isYtdlpAvailable();
-    res.json({ status: 'ok', ytdlpAvailable: ytdlp });
+    res.json({ status: 'ok', ytdlpAvailable: ytdlp, ytdlpError: ytdlp ? null : lastYtdlpError });
   });
 
   // Endpoint de análisis y extracción de medios
@@ -526,6 +646,8 @@ async function startServer() {
           ? [
               '--no-warnings',
               '--no-playlist',
+              '--extractor-args',
+              'youtube:player_client=android_vr,ios,tv,web',
               '-x',
               '--audio-format',
               'mp3',
@@ -538,6 +660,8 @@ async function startServer() {
           : [
               '--no-warnings',
               '--no-playlist',
+              '--extractor-args',
+              'youtube:player_client=android_vr,ios,tv,web',
               '-f',
               `bv*[height<=${maxHeight}][ext=mp4]+ba[ext=m4a]/b[height<=${maxHeight}][ext=mp4]/bv*+ba/b`,
               '--merge-output-format',
