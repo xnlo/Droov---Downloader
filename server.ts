@@ -21,6 +21,21 @@ const __dirname = path.dirname(__filename);
 const YTDLP_BIN = process.env.YTDLP_PATH || 'yt-dlp';
 let ytdlpAvailableCache: boolean | null = null;
 let lastYtdlpError: string | null = null;
+let lastInnertubeStatus: string | null = null;
+
+function getYtdlpCookiesArgs(): string[] {
+  const b64 = process.env.YTDLP_COOKIES_B64?.trim();
+  if (!b64) return [];
+  const cookiePath = path.join(os.tmpdir(), 'droov-yt-cookies.txt');
+  try {
+    if (!fs.existsSync(cookiePath)) {
+      fs.writeFileSync(cookiePath, Buffer.from(b64, 'base64').toString('utf8'), 'utf8');
+    }
+    return ['--cookies', cookiePath];
+  } catch {
+    return [];
+  }
+}
 
 async function isYtdlpAvailable(): Promise<boolean> {
   if (ytdlpAvailableCache === true) return true;
@@ -128,12 +143,16 @@ async function tryYtdlpMetadata(url: string): Promise<RawMetadataInput | null> {
         '--dump-single-json',
         '--no-warnings',
         '--no-playlist',
+        '--no-cache-dir',
+        '--socket-timeout',
+        '8',
         '--skip-download',
         '--extractor-args',
-        'youtube:player_client=android_vr,ios,tv,web',
+        'youtube:player_client=android_vr,ios',
+        ...getYtdlpCookiesArgs(),
         url,
       ],
-      { timeout: 25000, maxBuffer: 8 * 1024 * 1024 }
+      { timeout: 14000, maxBuffer: 4 * 1024 * 1024 }
     );
     const info = JSON.parse(stdout) as {
       title?: string;
@@ -214,6 +233,7 @@ async function tryYouTubeInnertube(videoId: string): Promise<RawMetadataInput | 
     try {
       const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
         method: 'POST',
+        signal: AbortSignal.timeout(5000),
         headers: {
           'Content-Type': 'application/json',
           'User-Agent': client.userAgent,
@@ -225,9 +245,12 @@ async function tryYouTubeInnertube(videoId: string): Promise<RawMetadataInput | 
           racyCheckOk: true,
         }),
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        lastInnertubeStatus = `HTTP ${res.status}`;
+        continue;
+      }
       const data = (await res.json()) as {
-        playabilityStatus?: { status?: string };
+        playabilityStatus?: { status?: string; reason?: string };
         videoDetails?: {
           title?: string;
           author?: string;
@@ -240,7 +263,11 @@ async function tryYouTubeInnertube(videoId: string): Promise<RawMetadataInput | 
         };
       };
 
-      if (data.playabilityStatus?.status !== 'OK' || !data.streamingData) continue;
+      if (data.playabilityStatus?.status !== 'OK' || !data.streamingData) {
+        lastInnertubeStatus = `${data.playabilityStatus?.status || 'NO_STREAM'}: ${data.playabilityStatus?.reason || ''}`.trim();
+        continue;
+      }
+      lastInnertubeStatus = 'OK';
       const progressiveMp4 = (data.streamingData.formats || [])
         .filter((f) => f.url && (!f.mimeType || f.mimeType.includes('video/mp4')))
         .sort((a, b) => (b.height || 0) - (a.height || 0));
@@ -467,26 +494,30 @@ async function resolveRealPlatformMedia(
       }
     }
 
-    // 5. yt-dlp nativo (YouTube, Instagram, Facebook, Pinterest, Threads, SoundCloud, Vimeo, etc.)
+    // 5. YouTube: primero Innertube (<1s, sin gastar RAM), luego yt-dlp solo si hay cookies o como último recurso ligero
     const ytId = platformId === 'youtube' ? extractYouTubeVideoId(url) : null;
     const ytEmbed = ytId ? `https://www.youtube.com/embed/${ytId}` : undefined;
-    const ytdlpMeta = await tryYtdlpMetadata(url);
-
-    if (ytdlpMeta) {
-      return {
-        ...ytdlpMeta,
-        embedUrl: ytEmbed,
-      };
-    }
 
     if (ytId) {
       const innertubeMeta = await tryYouTubeInnertube(ytId);
       if (innertubeMeta) {
         return innertubeMeta;
       }
+      // Solo intentar yt-dlp en YouTube si el usuario configuró cookies (evita OOM en 512MB)
+      if (process.env.YTDLP_COOKIES_B64) {
+        const ytdlpMeta = await tryYtdlpMetadata(url);
+        if (ytdlpMeta) {
+          return { ...ytdlpMeta, embedUrl: ytEmbed };
+        }
+      }
+    } else {
+      const ytdlpMeta = await tryYtdlpMetadata(url);
+      if (ytdlpMeta) {
+        return ytdlpMeta;
+      }
     }
 
-    // 6. oEmbed + OpenGraph fallback si yt-dlp no pudo extraer (por ejemplo bloqueo temporal)
+    // 6. oEmbed + OpenGraph fallback (usando timeout independiente para no ser abortado)
     const oembedEndpoints: Record<string, string> = {
       youtube: `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`,
       tiktok: `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`,
@@ -497,7 +528,7 @@ async function resolveRealPlatformMedia(
     const targetEndpoint = oembedEndpoints[platformId];
     if (targetEndpoint) {
       const res = await fetch(targetEndpoint, {
-        signal: controller.signal,
+        signal: AbortSignal.timeout(6000),
         headers: { 'User-Agent': 'DroovMediaExtractor/1.0' },
       });
       if (res.ok) {
@@ -522,13 +553,15 @@ async function resolveRealPlatformMedia(
           isStaticBrowserMode: true,
           preferDirectCdnUrl: true,
           extractionNotice:
-            'Vista previa cargada. El proveedor bloqueó temporalmente la extracción automática desde este servidor.',
+            ytId
+              ? 'Vista previa cargada. YouTube está bloqueando la IP del servidor en la nube; configura COBALT_API_URL o YTDLP_COOKIES_B64 en Render para habilitar la descarga directa.'
+              : 'Vista previa cargada. No se encontró un flujo descargable directo para este enlace.',
         };
       }
     }
 
     const pageRes = await fetch(url, {
-      signal: controller.signal,
+      signal: AbortSignal.timeout(6000),
       headers: { 'User-Agent': 'Mozilla/5.0 (compatible; DroovBot/1.0)' },
     });
     if (pageRes.ok) {
@@ -589,7 +622,12 @@ async function startServer() {
 
   app.get('/api/health', async (_req, res) => {
     const ytdlp = await isYtdlpAvailable();
-    res.json({ status: 'ok', ytdlpAvailable: ytdlp, ytdlpError: ytdlp ? null : lastYtdlpError });
+    res.json({
+      status: 'ok',
+      ytdlpAvailable: ytdlp,
+      ytdlpError: ytdlp ? null : lastYtdlpError,
+      innertubeStatus: lastInnertubeStatus,
+    });
   });
 
   // Endpoint de análisis y extracción de medios

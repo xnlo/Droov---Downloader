@@ -15,9 +15,9 @@ COPY package*.json ./
 RUN npm install --legacy-peer-deps
 
 COPY . .
-RUN npm run build
+RUN npm run build && npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.mjs
 
 ENV NODE_ENV=production
 EXPOSE 10000
 
-CMD ["npm", "start"]
+CMD ["node", "server.mjs"]
