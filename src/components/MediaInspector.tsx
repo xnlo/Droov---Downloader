@@ -16,7 +16,6 @@ import {
   Clapperboard,
   ExternalLink,
   Info,
-  Sparkles,
 } from 'lucide-react';
 
 interface MediaInspectorProps {
@@ -55,17 +54,18 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
     (s) => s.isAvailable !== false && Boolean(s.downloadUrl)
   );
 
-  const bestNoWatermarkVideo =
-    availableVideos.find((v) => v.noWatermark && v.recommended) ||
-    availableVideos.find((v) => v.noWatermark);
+  const isTikTok = media.platformId === 'tiktok';
 
-  const handleVideoDownload = (format: VideoFormatOption, customButtonId?: string) => {
-    const idToMark = customButtonId || format.id;
-    setActiveDownloadId(idToMark);
-    const wmLabel = format.noWatermark ? 'Sin marca de agua' : 'Con marca original';
+  const handleVideoDownload = (format: VideoFormatOption) => {
+    setActiveDownloadId(format.id);
+    const formatLabel = isTikTok
+      ? `${format.container} · ${format.resolution} · ${
+          format.noWatermark ? 'Sin marca de agua' : 'Con marca original'
+        }`
+      : `${format.container} · ${format.resolution}`;
     onTriggerDownload({
       downloadUrl: format.downloadUrl,
-      formatLabel: `${format.container} · ${format.resolution} · ${wmLabel}`,
+      formatLabel,
       category: 'video',
       filename: format.filename,
     });
@@ -212,37 +212,6 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
             </div>
           </div>
         </div>
-
-        {/* Botón destacado profesional para descarga directa sin marca de agua */}
-        {bestNoWatermarkVideo && (
-          <button
-            type="button"
-            onClick={() => handleVideoDownload(bestNoWatermarkVideo, 'primary-nowm')}
-            className={`w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 rounded-xl font-semibold text-sm sm:text-[15px] transition-all cursor-pointer shadow-lg ${
-              activeDownloadId === 'primary-nowm'
-                ? 'bg-emerald-400 text-black shadow-emerald-500/20'
-                : 'bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black shadow-cyan-500/15'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2.5">
-              {activeDownloadId === 'primary-nowm' ? (
-                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-              )}
-              <span>
-                {activeDownloadId === 'primary-nowm'
-                  ? 'Descarga iniciada'
-                  : 'Descargar sin marca de agua'}
-              </span>
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/15 text-xs font-mono font-semibold">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{bestNoWatermarkVideo.container} · HD</span>
-            </span>
-          </button>
-        )}
       </div>
 
       {/* Todas las secciones visibles y desplegadas directamente (Video, Solo Audio y Carrusel) */}
@@ -292,10 +261,19 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
                         <span className="font-mono">{vFormat.container}</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">{vFormat.fileSizeEstimated}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className={vFormat.noWatermark ? 'text-cyan-400' : 'text-zinc-500'}>
-                          {vFormat.noWatermark ? 'Sin marca de agua' : 'Con marca original'}
-                        </span>
+                        {isTikTok ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className={vFormat.noWatermark ? 'text-cyan-400' : 'text-zinc-500'}>
+                              {vFormat.noWatermark ? 'Sin marca de agua' : 'Con marca original'}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-zinc-500">{vFormat.codec}</span>
+                          </>
+                        )}
                       </div>
                     </div>
 
