@@ -68,7 +68,7 @@ export const PlatformSelector: React.FC<PlatformSelectorProps> = ({
             >
               <PlatformLogo
                 platformId={platform.id}
-                className={`w-4 h-4 shrink-0 ${isSelected ? 'text-cyan-400' : 'text-zinc-300'}`}
+                className="w-5 h-5 shrink-0"
               />
               <span className="text-[11px] font-medium truncate">{platform.name.replace(' (Twitter)', '')}</span>
             </button>

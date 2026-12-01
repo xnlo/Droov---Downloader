@@ -24,6 +24,7 @@ import {
   X,
   Loader2,
   Check,
+  ExternalLink,
 } from 'lucide-react';
 
 export default function App() {
@@ -421,10 +422,23 @@ export default function App() {
         />
       </main>
 
-      <footer className="border-t border-white/[0.06] py-4 px-3 sm:px-6">
-        <div className="max-w-3xl mx-auto flex items-center justify-between text-xs text-zinc-500">
-          <DroovLogo className="h-5 w-auto text-zinc-300" />
-          <span>Video HD · Audio MP3 · Carruseles</span>
+      <footer className="border-t border-white/[0.06] py-5 px-3 sm:px-6">
+        <div className="max-w-3xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-zinc-400">
+          <div className="flex items-center gap-2.5">
+            <DroovLogo className="h-4 w-auto" />
+            <span className="text-zinc-600" aria-hidden="true">·</span>
+            <span className="font-medium text-zinc-300">Droov - NillDev</span>
+          </div>
+
+          <a
+            href="https://nilldev.web.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-cyan-400 transition-colors font-mono"
+          >
+            <span>nilldev.web.app</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
         </div>
       </footer>
     </div>
