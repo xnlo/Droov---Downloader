@@ -53,11 +53,11 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 id="history-heading" className="text-xs font-medium text-zinc-400">
+          <h2 id="history-heading" className="text-[13px] font-medium text-zinc-400">
             Descargas recientes
           </h2>
           {items.length > 0 && (
-            <span className="text-xs font-mono tabular-nums text-zinc-500">
+            <span className="text-[13px] font-mono tabular-nums text-zinc-500">
               ({items.length})
             </span>
           )}
@@ -67,9 +67,9 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
           <button
             type="button"
             onClick={onClearAll}
-            className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-red-400 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 text-[13px] text-zinc-400 hover:text-red-400 transition-colors cursor-pointer"
           >
-            <Trash2 className="w-3 h-3" aria-hidden="true" />
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Limpiar historial</span>
           </button>
         )}
@@ -77,7 +77,7 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
 
       {items.length === 0 ? (
         <div className="px-3 py-3 sm:py-5 rounded-xl bg-[#09090C] border border-white/[0.06] text-center">
-          <p className="text-xs text-zinc-500">
+          <p className="text-[13px] text-zinc-500">
             Tus descargas recientes aparecerán aquí (guardadas en tu navegador).
           </p>
         </div>
@@ -113,8 +113,8 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
                   </div>
 
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-white truncate">{item.title}</p>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                    <p className="text-[13px] font-medium text-white truncate">{item.title}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
                       <span className="text-zinc-300">{item.platformName}</span>
                       <span aria-hidden="true">·</span>
                       <span>{item.selectedFormatLabel}</span>

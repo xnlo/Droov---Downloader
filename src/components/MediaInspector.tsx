@@ -17,7 +17,6 @@ import {
   ExternalLink,
   Info,
   Sparkles,
-  ChevronDown,
 } from 'lucide-react';
 
 interface MediaInspectorProps {
@@ -35,20 +34,16 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
   media,
   onTriggerDownload,
 }) => {
-  const [activeTab, setActiveTab] = useState<'video' | 'audio' | 'carousel'>(media.defaultTab);
   const [activeDownloadId, setActiveDownloadId] = useState<string | null>(null);
-  const [showVideoQualities, setShowVideoQualities] = useState<boolean>(false);
   const [imgError, setImgError] = useState<boolean>(false);
   const [videoPreviewError, setVideoPreviewError] = useState<boolean>(false);
   const [slideErrors, setSlideErrors] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    setActiveTab(media.defaultTab);
-    setShowVideoQualities(false);
     setImgError(false);
     setVideoPreviewError(false);
     setSlideErrors({});
-  }, [media.id, media.defaultTab]);
+  }, [media.id]);
 
   const availableVideos = media.videoFormats.filter(
     (v) => v.isAvailable !== false && Boolean(v.downloadUrl)
@@ -74,7 +69,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
       category: 'video',
       filename: format.filename,
     });
-    setTimeout(() => setActiveDownloadId(null), 1500);
+    setTimeout(() => setActiveDownloadId(null), 1800);
   };
 
   const handleAudioDownload = (format: AudioFormatOption) => {
@@ -85,7 +80,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
       category: 'audio',
       filename: format.filename,
     });
-    setTimeout(() => setActiveDownloadId(null), 1500);
+    setTimeout(() => setActiveDownloadId(null), 1800);
   };
 
   const handleSlideDownload = (slide: CarouselItemOption) => {
@@ -97,7 +92,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
       filename: slide.filename,
       thumbnailOverride: slide.imageUrl,
     });
-    setTimeout(() => setActiveDownloadId(null), 1500);
+    setTimeout(() => setActiveDownloadId(null), 1800);
   };
 
   const handleCarouselZipDownload = () => {
@@ -108,7 +103,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
       formatLabel: `Carrusel .ZIP (${media.carouselItems.length} fotos)`,
       category: 'carousel',
     });
-    setTimeout(() => setActiveDownloadId(null), 1500);
+    setTimeout(() => setActiveDownloadId(null), 1800);
   };
 
   const handleCarouselSlideshowDownload = () => {
@@ -119,7 +114,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
       formatLabel: 'Slideshow con Audio (.MP4)',
       category: 'carousel',
     });
-    setTimeout(() => setActiveDownloadId(null), 1500);
+    setTimeout(() => setActiveDownloadId(null), 1800);
   };
 
   const hasValidThumbnail = Boolean(media.thumbnail && !imgError);
@@ -168,7 +163,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
                   onError={() => setImgError(true)}
                   className="w-full h-full object-cover"
                 />
-                <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/80 border border-white/10 text-[11px] font-mono tabular-nums text-zinc-200">
+                <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/80 border border-white/10 text-xs font-mono tabular-nums text-zinc-200">
                   {media.durationFormatted}
                 </span>
               </div>
@@ -180,15 +175,15 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
           {!hasPlayableVideoPreview && !hasEmbedPreview && !hasValidThumbnail && (
             <div className="w-14 h-14 rounded-lg bg-black border border-white/10 shrink-0 flex flex-col items-center justify-center gap-1 text-zinc-400">
               <PlatformLogo platformId={media.platformId} className="w-5 h-5" />
-              <span className="text-[10px] font-mono tabular-nums text-zinc-400">
+              <span className="text-[11px] font-mono tabular-nums text-zinc-400">
                 {media.durationFormatted}
               </span>
             </div>
           )}
 
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
-              <PlatformLogo platformId={media.platformId} className="w-3.5 h-3.5" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-zinc-400">
+              <PlatformLogo platformId={media.platformId} className="w-4 h-4" />
               <span className="text-zinc-200 font-medium">{media.platformName}</span>
               <span aria-hidden="true">·</span>
               <span>{media.authorHandle}</span>
@@ -198,7 +193,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
 
             <h3
               id="extracted-media-title"
-              className="text-sm sm:text-base font-display font-bold text-white leading-snug line-clamp-2"
+              className="text-base sm:text-lg font-display font-bold text-white leading-snug line-clamp-2"
             >
               {media.title}
             </h3>
@@ -212,7 +207,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
                 className="inline-flex items-center gap-1 text-zinc-400 hover:text-white whitespace-nowrap shrink-0"
               >
                 <span>Abrir</span>
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             </div>
           </div>
@@ -223,7 +218,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
           <button
             type="button"
             onClick={() => handleVideoDownload(bestNoWatermarkVideo, 'primary-nowm')}
-            className={`w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 rounded-xl font-semibold text-sm transition-all cursor-pointer shadow-lg ${
+            className={`w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 rounded-xl font-semibold text-sm sm:text-[15px] transition-all cursor-pointer shadow-lg ${
               activeDownloadId === 'primary-nowm'
                 ? 'bg-emerald-400 text-black shadow-emerald-500/20'
                 : 'bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black shadow-cyan-500/15'
@@ -243,183 +238,110 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
             </span>
 
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/15 text-xs font-mono font-semibold">
-              <Sparkles className="w-3 h-3" aria-hidden="true" />
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{bestNoWatermarkVideo.container} · HD</span>
             </span>
           </button>
         )}
-
-        {/* Selector de modo minimalista: Video / Audio / Carrusel */}
-        <div
-          role="tablist"
-          aria-label="Opciones de formato de descarga"
-          className="inline-flex items-center gap-1 p-1 rounded-lg bg-black border border-white/[0.08] w-full sm:w-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'video'}
-            onClick={() => setActiveTab('video')}
-            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'video'
-                ? 'bg-zinc-800 text-white'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Film className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Video ({availableVideos.length})</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'audio'}
-            onClick={() => setActiveTab('audio')}
-            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'audio'
-                ? 'bg-zinc-800 text-white'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Music className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Solo Audio ({availableAudios.length})</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'carousel'}
-            onClick={() => setActiveTab('carousel')}
-            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'carousel'
-                ? 'bg-zinc-800 text-white'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Images className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Carrusel ({availableSlides.length})</span>
-          </button>
-        </div>
       </div>
 
-      {/* Lista minimalista de formatos */}
-      <div className="p-3.5 sm:p-5 space-y-3">
+      {/* Todas las secciones visibles y desplegadas directamente (Video, Solo Audio y Carrusel) */}
+      <div className="p-3.5 sm:p-5 space-y-5">
         {media.extractionNotice && (
-          <div className="flex items-start gap-2.5 p-3 rounded-lg bg-zinc-900/90 border border-white/10 text-xs text-zinc-300 leading-relaxed">
+          <div className="flex items-start gap-2.5 p-3 rounded-lg bg-zinc-900/90 border border-white/10 text-[13px] text-zinc-300 leading-relaxed">
             <Info className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{media.extractionNotice}</span>
           </div>
         )}
 
-        {activeTab === 'video' && (
-          <div role="tabpanel" aria-label="Opciones de calidad de video" className="space-y-2.5">
+        {/* 1. Opciones de Video */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="inline-flex items-center gap-2 text-[13px] sm:text-sm font-display font-semibold text-white">
+              <Film className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+              <span>Video</span>
+              <span className="text-xs font-mono text-zinc-400">({availableVideos.length})</span>
+            </h4>
+          </div>
+
+          <div className="divide-y divide-white/[0.06] border border-white/[0.07] rounded-lg bg-black/50 overflow-hidden">
             {availableVideos.length === 0 ? (
-              <div className="px-4 py-6 rounded-lg border border-white/[0.07] bg-black/50 text-center text-xs text-zinc-400">
-                No hay enlaces directos de video MP4 disponibles para esta red en modo estático.
+              <div className="px-4 py-4 text-center text-[13px] text-zinc-400">
+                No hay enlaces directos de video MP4 disponibles para este enlace.
               </div>
             ) : (
-              <>
-                {bestNoWatermarkVideo && (
-                  <button
-                    type="button"
-                    aria-expanded={showVideoQualities}
-                    onClick={() => setShowVideoQualities((prev) => !prev)}
-                    className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-black/50 hover:bg-white/[0.03] border border-white/[0.08] text-xs text-zinc-300 transition-colors cursor-pointer"
+              availableVideos.map((vFormat) => {
+                const isDone = activeDownloadId === vFormat.id;
+                return (
+                  <div
+                    key={vFormat.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white/[0.02] transition-colors"
                   >
-                    <span>
-                      Otras calidades y opciones ({availableVideos.length})
-                    </span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${
-                        showVideoQualities ? 'rotate-180' : ''
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[13px] sm:text-sm">
+                        <span className="font-semibold text-white">{vFormat.qualityLabel}</span>
+                        <span aria-hidden="true" className="text-zinc-600">
+                          ·
+                        </span>
+                        <span className="font-mono tabular-nums text-zinc-300">
+                          {vFormat.resolution}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
+                        <span className="font-mono">{vFormat.container}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">{vFormat.fileSizeEstimated}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className={vFormat.noWatermark ? 'text-cyan-400' : 'text-zinc-500'}>
+                          {vFormat.noWatermark ? 'Sin marca de agua' : 'Con marca original'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleVideoDownload(vFormat)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isDone
+                          ? 'bg-cyan-500 text-black'
+                          : vFormat.recommended
+                            ? 'bg-white hover:bg-zinc-200 text-black'
+                            : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-white/10'
                       }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                )}
-
-                {(showVideoQualities || !bestNoWatermarkVideo) && (
-                  <div className="divide-y divide-white/[0.06] border border-white/[0.07] rounded-lg bg-black/50 overflow-hidden">
-                    {availableVideos.map((vFormat) => {
-                      const isDone = activeDownloadId === vFormat.id;
-                      return (
-                        <div
-                          key={vFormat.id}
-                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white/[0.02] transition-colors"
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="font-semibold text-white">
-                                {vFormat.qualityLabel}
-                              </span>
-                              <span aria-hidden="true" className="text-zinc-600">
-                                ·
-                              </span>
-                              <span className="font-mono tabular-nums text-zinc-300">
-                                {vFormat.resolution}
-                              </span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
-                              <span className="font-mono">{vFormat.container}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono tabular-nums">
-                                {vFormat.fileSizeEstimated}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span
-                                className={
-                                  vFormat.noWatermark ? 'text-cyan-400' : 'text-zinc-500'
-                                }
-                              >
-                                {vFormat.noWatermark
-                                  ? 'Sin marca de agua'
-                                  : 'Con marca original'}
-                              </span>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => handleVideoDownload(vFormat)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                              isDone
-                                ? 'bg-cyan-500 text-black'
-                                : vFormat.recommended
-                                  ? 'bg-white hover:bg-zinc-200 text-black'
-                                  : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-white/10'
-                            }`}
-                          >
-                            {isDone ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>Listo</span>
-                              </>
-                            ) : (
-                              <>
-                                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>Descargar</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
+                    >
+                      {isDone ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Listo</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Descargar</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-                )}
-              </>
+                );
+              })
             )}
           </div>
-        )}
+        </div>
 
-        {activeTab === 'audio' && (
-          <div
-            role="tabpanel"
-            aria-label="Opciones de solo audio"
-            className="divide-y divide-white/[0.06] border border-white/[0.07] rounded-lg bg-black/50 overflow-hidden"
-          >
+        {/* 2. Opciones de Solo Audio */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="inline-flex items-center gap-2 text-[13px] sm:text-sm font-display font-semibold text-white">
+              <Music className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+              <span>Solo Audio</span>
+              <span className="text-xs font-mono text-zinc-400">({availableAudios.length})</span>
+            </h4>
+          </div>
+
+          <div className="divide-y divide-white/[0.06] border border-white/[0.07] rounded-lg bg-black/50 overflow-hidden">
             {availableAudios.length === 0 ? (
-              <div className="px-4 py-6 text-center text-xs text-zinc-400">
+              <div className="px-4 py-4 text-center text-[13px] text-zinc-400">
                 No se encontró una pista de audio directa para este enlace.
               </div>
             ) : (
@@ -431,7 +353,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
                     className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white/[0.02] transition-colors"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[13px] sm:text-sm">
                         <span className="font-semibold text-white">{aFormat.format}</span>
                         <span aria-hidden="true" className="text-zinc-600">
                           ·
@@ -440,7 +362,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
                           {aFormat.bitrate}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
                         <span>{aFormat.label}</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">{aFormat.fileSizeEstimated}</span>
@@ -450,7 +372,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
                     <button
                       type="button"
                       onClick={() => handleAudioDownload(aFormat)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         isDone
                           ? 'bg-cyan-500 text-black'
                           : aFormat.recommended
@@ -475,13 +397,20 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
               })
             )}
           </div>
-        )}
+        </div>
 
-        {activeTab === 'carousel' && (
-          <div className="space-y-3" role="tabpanel" aria-label="Opciones de carrusel y galería">
+        {/* 3. Opciones de Carrusel / Miniaturas (siempre visible cuando hay imágenes disponibles) */}
+        {availableSlides.length > 0 && (
+          <div className="space-y-2.5">
+            <h4 className="inline-flex items-center gap-2 text-[13px] sm:text-sm font-display font-semibold text-white">
+              <Images className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+              <span>Imágenes y Portada</span>
+              <span className="text-xs font-mono text-zinc-400">({availableSlides.length})</span>
+            </h4>
+
             {(media.carouselZipUrl || media.carouselSlideshowMp4Url) && (
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-black/60 border border-white/[0.07]">
-                <span className="text-xs text-zinc-300">
+                <span className="text-[13px] text-zinc-300">
                   Paquete completo ({availableSlides.length} imágenes)
                 </span>
 
@@ -490,7 +419,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
                     <button
                       type="button"
                       onClick={handleCarouselZipDownload}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-zinc-200 text-black transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-semibold rounded-lg bg-white hover:bg-zinc-200 text-black transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <FolderArchive className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Descargar .ZIP</span>
@@ -501,7 +430,7 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
                     <button
                       type="button"
                       onClick={handleCarouselSlideshowDownload}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Clapperboard className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
                       <span>Slideshow .MP4</span>
@@ -512,64 +441,60 @@ export const MediaInspector: React.FC<MediaInspectorProps> = ({
             )}
 
             <div className="divide-y divide-white/[0.06] border border-white/[0.07] rounded-lg bg-black/50 overflow-hidden">
-              {availableSlides.length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-zinc-400">
-                  No se encontraron imágenes individuales descargables en este enlace.
-                </div>
-              ) : (
-                availableSlides.map((slide) => {
-                  const isDone = activeDownloadId === slide.id;
-                  const hasSlideImg = Boolean(slide.imageUrl && !slideErrors[slide.id]);
-                  return (
-                    <div
-                      key={slide.id}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white/[0.02] transition-colors"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded bg-zinc-900 border border-white/10 shrink-0 flex items-center justify-center overflow-hidden text-xs font-mono text-zinc-400">
-                          {hasSlideImg ? (
-                            <img
-                              src={slide.imageUrl}
-                              alt={slide.title}
-                              referrerPolicy="no-referrer"
-                              onError={() =>
-                                setSlideErrors((prev) => ({ ...prev, [slide.id]: true }))
-                              }
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <span>#{slide.index}</span>
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium text-white truncate">{slide.title}</p>
-                          <p className="text-[11px] font-mono tabular-nums text-zinc-400">
-                            {slide.resolution} · {slide.fileSizeEstimated}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSlideDownload(slide)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {isDone ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
-                            <span>Guardada</span>
-                          </>
+              {availableSlides.map((slide) => {
+                const isDone = activeDownloadId === slide.id;
+                const hasSlideImg = Boolean(slide.imageUrl && !slideErrors[slide.id]);
+                return (
+                  <div
+                    key={slide.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white/[0.02] transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded bg-zinc-900 border border-white/10 shrink-0 flex items-center justify-center overflow-hidden text-xs font-mono text-zinc-400">
+                        {hasSlideImg ? (
+                          <img
+                            src={slide.imageUrl}
+                            alt={slide.title}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setSlideErrors((prev) => ({ ...prev, [slide.id]: true }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
                         ) : (
-                          <>
-                            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>JPG #{slide.index}</span>
-                          </>
+                          <span>#{slide.index}</span>
                         )}
-                      </button>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[13px] sm:text-sm font-medium text-white truncate">
+                          {slide.title}
+                        </p>
+                        <p className="text-xs font-mono tabular-nums text-zinc-400">
+                          {slide.resolution} · {slide.fileSizeEstimated}
+                        </p>
+                      </div>
                     </div>
-                  );
-                })
-              )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleSlideDownload(slide)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {isDone ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+                          <span>Guardada</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>JPG #{slide.index}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

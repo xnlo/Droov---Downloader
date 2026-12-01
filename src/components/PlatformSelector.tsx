@@ -25,7 +25,7 @@ export const PlatformSelector: React.FC<PlatformSelectorProps> = ({
   return (
     <section id="plataformas" aria-label="Selector de plataformas" className="scroll-mt-20 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-zinc-400">
+        <span className="text-[13px] font-medium text-zinc-400">
           Plataformas soportadas
         </span>
 
@@ -33,7 +33,7 @@ export const PlatformSelector: React.FC<PlatformSelectorProps> = ({
           <button
             type="button"
             onClick={() => onSelectPlatform('auto')}
-            className="text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            className="text-[13px] text-zinc-400 hover:text-white transition-colors cursor-pointer"
           >
             Detección automática
           </button>
@@ -70,7 +70,7 @@ export const PlatformSelector: React.FC<PlatformSelectorProps> = ({
                 platformId={platform.id}
                 className="w-5 h-5 shrink-0"
               />
-              <span className="text-[11px] font-medium truncate">{platform.name.replace(' (Twitter)', '')}</span>
+              <span className="text-xs sm:text-[13px] font-medium truncate">{platform.name.replace(' (Twitter)', '')}</span>
             </button>
           );
         })}

@@ -32,6 +32,7 @@ export default function App() {
   const [urlInput, setUrlInput] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [slowLoading, setSlowLoading] = useState<boolean>(false);
   const [extractedMedia, setExtractedMedia] = useState<ExtractedMedia | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -59,11 +60,13 @@ export default function App() {
     }
   }, [historyItems]);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, durationMs = 2800) => {
     setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 2600);
+    if (durationMs > 0) {
+      setTimeout(() => {
+        setToastMessage((prev) => (prev === msg ? null : prev));
+      }, durationMs);
+    }
   }, []);
 
   const detectedPlatform = detectPlatformFromUrl(urlInput);
@@ -81,6 +84,8 @@ export default function App() {
       }
 
       setIsLoading(true);
+      setSlowLoading(false);
+      const slowTimer = setTimeout(() => setSlowLoading(true), 3500);
       const envApiBase = (
         (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || ''
       ).replace(/\/$/, '');
@@ -128,7 +133,9 @@ export default function App() {
             : null;
           if (errData?.error) {
             setValidationError(errData.error);
+            clearTimeout(slowTimer);
             setIsLoading(false);
+            setSlowLoading(false);
             return;
           }
           const browserResolved = await resolveMediaInBrowser(validation.normalizedUrl);
@@ -138,7 +145,9 @@ export default function App() {
         const browserResolved = await resolveMediaInBrowser(validation.normalizedUrl);
         setExtractedMedia(browserResolved);
       } finally {
+        clearTimeout(slowTimer);
         setIsLoading(false);
+        setSlowLoading(false);
       }
     },
     []
@@ -238,7 +247,7 @@ export default function App() {
     );
 
     if (/^https?:\/\//i.test(downloadUrl)) {
-      showToast(`Descargando: ${formatLabel}`);
+      showToast(`Preparando archivo (${formatLabel})...`, 0);
       try {
         const res = await fetch(downloadUrl);
         const contentType = res.headers.get('content-type') || '';
@@ -321,18 +330,18 @@ export default function App() {
           <div className="space-y-1">
             <h1
               id="hero-heading"
-              className="text-xl sm:text-2xl font-display font-bold text-white tracking-tight"
+              className="text-[22px] sm:text-3xl font-display font-bold text-white tracking-tight"
             >
               Descargador multimedia
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400">
+            <p className="text-[13px] sm:text-[15px] text-zinc-400">
               Pega un enlace para descargar video en HD, audio MP3 o carruseles.
             </p>
           </div>
 
           {/* 1. Formulario universal para pegar enlace (sin bordes ni cajas anidadas innecesarias) */}
           <form onSubmit={handleFormSubmit} noValidate className="space-y-2">
-            <div className="flex items-center justify-between text-xs text-zinc-400">
+            <div className="flex items-center justify-between text-[13px] text-zinc-400">
               <label htmlFor="universal-url-input" className="font-medium text-zinc-300">
                 Enlace del video o publicación
               </label>
@@ -373,7 +382,7 @@ export default function App() {
                   placeholder={activePlaceholder}
                   aria-invalid={!!validationError}
                   aria-describedby={validationError ? 'url-error-message' : undefined}
-                  className="w-full py-2.5 sm:py-3 pr-24 bg-transparent text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none font-mono"
+                  className="w-full py-2.5 sm:py-3 pr-24 bg-transparent text-[13px] sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none font-mono"
                 />
 
                 <div className="absolute right-2 flex items-center gap-1">
@@ -395,9 +404,9 @@ export default function App() {
                     type="button"
                     onClick={handleQuickPaste}
                     aria-label="Pegar enlace del portapapeles"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-zinc-200 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[13px] font-medium text-zinc-200 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <ClipboardPaste className="w-3 h-3" aria-hidden="true" />
+                    <ClipboardPaste className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Pegar</span>
                   </button>
                 </div>
@@ -406,12 +415,12 @@ export default function App() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold text-black bg-white hover:bg-zinc-200 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:py-3 text-sm font-semibold text-black bg-white hover:bg-zinc-200 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>Analizando...</span>
+                    <span>{slowLoading ? 'Conectando servidor...' : 'Analizando...'}</span>
                   </>
                 ) : (
                   <>
