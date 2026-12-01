@@ -28,7 +28,7 @@ export const TopBar: React.FC = () => {
             aria-label="Droov Inicio"
             className="inline-flex items-center text-white hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
           >
-            <DroovLogo className="h-6 sm:h-7 w-auto text-white" />
+            <DroovLogo className="h-8 sm:h-9 w-auto text-white" />
           </a>
 
           {/* Zona 2: Enlaces de navegación minimalistas */}

@@ -1,8 +1,13 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "app.web.droovx.twa",
-        "sha256_cert_fingerprints": ["FE:15:36:5F:0A:97:19:C2:76:E3:30:24:8D:F1:E8:29:32:F6:97:97:54:D6:E9:9A:76:CC:D9:7C:85:C6:D0:F8"]
-      }
-    }]
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.web.droovx.twa",
+      "sha256_cert_fingerprints": [
+        "6B:CF:E2:1C:C6:45:10:28:16:E6:04:92:E4:0F:3E:FC:F2:7C:43:10:EF:07:81:5E:F5:18:29:21:20:55:F0:19",
+        "FE:15:36:5F:0A:97:19:C2:76:E3:30:24:8D:F1:E8:29:32:F6:97:97:54:D6:E9:9A:76:CC:D9:7C:85:C6:D0:F8"
+      ]
+    }
+  }
+]
