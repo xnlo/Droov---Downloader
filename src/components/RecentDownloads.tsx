@@ -49,7 +49,7 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
     <section
       id="historial"
       aria-labelledby="history-heading"
-      className="scroll-mt-20 space-y-2.5"
+      className="scroll-mt-20 space-y-2"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -76,13 +76,13 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
       </div>
 
       {items.length === 0 ? (
-        <div className="px-4 py-6 rounded-xl bg-[#09090C] border border-white/[0.06] text-center">
+        <div className="px-3 py-3 sm:py-5 rounded-xl bg-[#09090C] border border-white/[0.06] text-center">
           <p className="text-xs text-zinc-500">
-            Tus descargas recientes aparecerán aquí automáticamente (guardadas en tu navegador).
+            Tus descargas recientes aparecerán aquí (guardadas en tu navegador).
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-xl bg-[#09090C] overflow-hidden">
+        <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-xl bg-[#09090C] overflow-y-auto max-h-32 sm:max-h-none">
           {items.map((item) => {
             const isCopied = copiedId === item.id;
             const hasValidThumb = Boolean(item.thumbnail && !thumbErrors[item.id]);
@@ -90,7 +90,7 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
             return (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white/[0.02] transition-colors"
+                className="flex items-center justify-between gap-2.5 px-3 py-2 hover:bg-white/[0.02] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-11 h-8 rounded bg-black border border-white/10 shrink-0 flex items-center justify-center overflow-hidden">

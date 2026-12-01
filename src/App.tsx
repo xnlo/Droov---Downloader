@@ -292,10 +292,10 @@ export default function App() {
   const activePlaceholder =
     selectedPlatformId !== 'auto'
       ? getPlatformById(selectedPlatformId).placeholder
-      : 'Pega un enlace de TikTok, Instagram, YouTube, X, Facebook...';
+      : 'Pega un enlace de cualquier red...';
 
   return (
-    <div className="min-h-screen bg-black text-zinc-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-black text-zinc-100 flex flex-col justify-between">
       {toastMessage && (
         <div
           role="status"
@@ -309,19 +309,19 @@ export default function App() {
 
       <TopBar />
 
-      {/* Contenedor central minimalista con márgenes ajustados en móvil (px-3) */}
-      <main className="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-10 space-y-6">
-        <section id="extractor" aria-labelledby="hero-heading" className="scroll-mt-20 space-y-5">
+      {/* Contenedor central minimalista ajustado para caber en pantalla móvil sin deslizar */}
+      <main className="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-6 py-2.5 sm:py-8 space-y-3.5 sm:space-y-6">
+        <section id="extractor" aria-labelledby="hero-heading" className="scroll-mt-20 space-y-3 sm:space-y-5">
           {/* Encabezado minimalista y directo */}
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <h1
               id="hero-heading"
               className="text-xl sm:text-2xl font-display font-bold text-white tracking-tight"
             >
-              Descargador multimedia sin marca de agua
+              Descargador multimedia
             </h1>
             <p className="text-xs sm:text-sm text-zinc-400">
-              Pega un enlace o selecciona una red para descargar video en HD, audio MP3 o carruseles.
+              Pega un enlace para descargar video en HD, audio MP3 o carruseles.
             </p>
           </div>
 
@@ -368,7 +368,7 @@ export default function App() {
                   placeholder={activePlaceholder}
                   aria-invalid={!!validationError}
                   aria-describedby={validationError ? 'url-error-message' : undefined}
-                  className="w-full py-3 pr-28 bg-transparent text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none font-mono"
+                  className="w-full py-2.5 sm:py-3 pr-24 bg-transparent text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none font-mono"
                 />
 
                 <div className="absolute right-2 flex items-center gap-1">
@@ -401,7 +401,7 @@ export default function App() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 text-xs sm:text-sm font-semibold text-black bg-white hover:bg-zinc-200 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold text-black bg-white hover:bg-zinc-200 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -455,12 +455,12 @@ export default function App() {
         />
       </main>
 
-      <footer className="border-t border-white/[0.06] py-5 px-3 sm:px-6">
-        <div className="max-w-3xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-zinc-400">
-          <div className="flex items-center gap-2.5">
+      <footer className="border-t border-white/[0.06] py-3 sm:py-4 px-3 sm:px-6">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 text-xs text-zinc-400">
+          <div className="flex items-center gap-2">
             <DroovLogo className="h-4 w-auto" />
             <span className="text-zinc-600" aria-hidden="true">·</span>
-            <span className="font-medium text-zinc-300">Droov - NillDev</span>
+            <span className="font-medium text-zinc-300">NillDev</span>
           </div>
 
           <a
