@@ -65,10 +65,12 @@ export const PlatformLogo: React.FC<PlatformLogoProps> = ({
       return (
         <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
           <rect x="1" y="1" width="22" height="22" rx="5.5" fill="#141418" stroke="#2E2E36" strokeWidth="1" />
-          <path
-            d="M16.68 5.25h2.29l-5 5.71 5.88 7.79h-4.6l-3.61-4.72-4.12 4.72H5.23l5.35-6.11L4.94 5.25h4.72l3.26 4.31 3.76-4.31zm-.8 12.13h1.27L8.97 6.55H7.61l8.27 10.83z"
-            fill="#FFFFFF"
-          />
+          <g transform="translate(12 12) scale(0.6) translate(-12 -12)">
+            <path
+              d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"
+              fill="#FFFFFF"
+            />
+          </g>
         </svg>
       );
     case 'facebook':
