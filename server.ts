@@ -1,19 +1,36 @@
 import express from 'express';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import {
   validateSocialUrl,
   buildMediaExtractionResult,
+  extractYouTubeVideoId,
   RawMetadataInput,
-  LOCAL_SAMPLE_ASSETS,
 } from './src/utils/platforms';
 
+const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const YTDLP_BIN = process.env.YTDLP_PATH || 'yt-dlp';
+let ytdlpAvailableCache: boolean | null = null;
+
+async function isYtdlpAvailable(): Promise<boolean> {
+  if (ytdlpAvailableCache !== null) return ytdlpAvailableCache;
+  try {
+    await execFileAsync(YTDLP_BIN, ['--version'], { timeout: 3000 });
+    ytdlpAvailableCache = true;
+  } catch {
+    ytdlpAvailableCache = false;
+  }
+  return ytdlpAvailableCache;
+}
 
 function createSolidPngBuffer(width: number, height: number, r: number, g: number, b: number): Buffer {
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -43,31 +60,17 @@ function createSolidPngBuffer(width: number, height: number, r: number, g: numbe
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8;
   ihdr[9] = 2;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
 
   const rowSize = width * 3 + 1;
   const rawData = Buffer.alloc(rowSize * height);
   for (let y = 0; y < height; y++) {
     const rowStart = y * rowSize;
     rawData[rowStart] = 0;
-    const isAccentBar =
-      y >= Math.floor(height * 0.64) &&
-      y <= Math.floor(height * 0.68) &&
-      width >= 32;
     for (let x = 0; x < width; x++) {
       const px = rowStart + 1 + x * 3;
-      const inAccentX = x >= Math.floor(width * 0.25) && x <= Math.floor(width * 0.75);
-      if (isAccentBar && inAccentX) {
-        rawData[px] = 6;
-        rawData[px + 1] = 182;
-        rawData[px + 2] = 212;
-      } else {
-        rawData[px] = r;
-        rawData[px + 1] = g;
-        rawData[px + 2] = b;
-      }
+      rawData[px] = r;
+      rawData[px + 1] = g;
+      rawData[px + 2] = b;
     }
   }
 
@@ -89,35 +92,95 @@ function ensurePwaPngIconsExist() {
     { name: 'apple-touch-icon.png', size: 180 },
     { name: 'pwa-192x192.png', size: 192 },
     { name: 'pwa-512x512.png', size: 512 },
-    { name: 'pwa-maskable-512x512.png', size: 512 },
   ];
 
   for (const icon of iconsToEnsure) {
     const filePath = path.join(publicDir, icon.name);
     if (!fs.existsSync(filePath)) {
-      const buf = createSolidPngBuffer(icon.size, icon.size, 8, 11, 20);
+      const buf = createSolidPngBuffer(icon.size, icon.size, 0, 0, 0);
       fs.writeFileSync(filePath, buf);
     }
   }
 }
 
+function buildYtdlpEndpointHref(
+  sourceUrl: string,
+  kind: 'video' | 'audio',
+  quality: string,
+  titleSlug: string
+): string {
+  const ext = kind === 'audio' ? 'mp3' : 'mp4';
+  return `/api/ytdlp?url=${encodeURIComponent(sourceUrl)}&kind=${kind}&quality=${encodeURIComponent(
+    quality
+  )}&name=${encodeURIComponent(`${titleSlug}.${ext}`)}`;
+}
+
+async function tryYtdlpMetadata(url: string): Promise<RawMetadataInput | null> {
+  if (!(await isYtdlpAvailable())) return null;
+
+  try {
+    const { stdout } = await execFileAsync(
+      YTDLP_BIN,
+      ['--dump-single-json', '--no-warnings', '--no-playlist', '--skip-download', url],
+      { timeout: 15000, maxBuffer: 8 * 1024 * 1024 }
+    );
+    const info = JSON.parse(stdout) as {
+      title?: string;
+      uploader?: string;
+      channel?: string;
+      uploader_id?: string;
+      thumbnail?: string;
+      duration?: number;
+      url?: string;
+    };
+
+    const title = info.title?.trim() || 'Video';
+    const slug =
+      title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/gi, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 45) || 'droov-media';
+
+    return {
+      title,
+      author: info.uploader || info.channel,
+      authorHandle: info.uploader_id
+        ? info.uploader_id.startsWith('@')
+          ? info.uploader_id
+          : `@${info.uploader_id}`
+        : undefined,
+      thumbnail: info.thumbnail,
+      durationSeconds: typeof info.duration === 'number' && info.duration > 0 ? Math.round(info.duration) : undefined,
+      directHdVideoUrl: buildYtdlpEndpointHref(url, 'video', '1080', slug),
+      directSdVideoUrl: buildYtdlpEndpointHref(url, 'video', '720', slug),
+      directWatermarkVideoUrl: buildYtdlpEndpointHref(url, 'video', '720', slug),
+      directAudioUrl: buildYtdlpEndpointHref(url, 'audio', '320', slug),
+      preferDirectCdnUrl: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Extractores reales portados de Vette1123/social-media-downloader:
- * 1. TikTok -> TikWM API (video HD sin marca de agua, audio MP3 y carruseles de fotos)
- * 2. X / Twitter -> FxTwitter API (variantes MP4 reales y galerías multi-foto)
- * 3. Reddit -> JSON API nativa (.json)
- * 4. Cobalt API opcional (si se configura COBALT_API_URL en variables de entorno)
- * 5. oEmbed + OpenGraph fallback universal
+ * Extractores reales en servidor:
+ * 1. TikTok -> TikWM API (sin marca de agua, audio MP3 y carruseles)
+ * 2. X / Twitter -> FxTwitter API (MP4 y fotos)
+ * 3. Reddit -> JSON API nativa
+ * 4. Cobalt API opcional (COBALT_API_URL)
+ * 5. yt-dlp (YouTube, Instagram, Facebook, Pinterest, Threads, SoundCloud, etc.)
+ * 6. oEmbed + OpenGraph fallback (y embed para vista previa en YouTube/Vimeo)
  */
 async function resolveRealPlatformMedia(
   url: string,
   platformId: string
 ): Promise<RawMetadataInput> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4500);
+  const timeout = setTimeout(() => controller.abort(), 12000);
 
   try {
-    // 1. Extractor real de TikTok vía TikWM (idéntico a tikwmClient.ts del repo base)
+    // 1. TikTok vía TikWM
     if (platformId === 'tiktok') {
       const tikwmRes = await fetch(
         `https://www.tikwm.com/api/?url=${encodeURIComponent(url)}&hd=1`,
@@ -138,6 +201,9 @@ async function resolveRealPlatformMedia(
             hdplay?: string;
             wmplay?: string;
             music?: string;
+            size?: number;
+            hd_size?: number;
+            wm_size?: number;
             images?: string[];
             author?: { nickname?: string; unique_id?: string };
           };
@@ -156,13 +222,16 @@ async function resolveRealPlatformMedia(
             directSdVideoUrl: d.play || d.hdplay,
             directWatermarkVideoUrl: d.wmplay || d.play,
             directAudioUrl: d.music,
+            hdVideoSizeBytes: d.hd_size,
+            sdVideoSizeBytes: d.size,
+            wmVideoSizeBytes: d.wm_size,
             carouselImageUrls: images.length > 0 ? images : undefined,
           };
         }
       }
     }
 
-    // 2. Extractor real de X / Twitter vía FxTwitter API
+    // 2. X / Twitter vía FxTwitter
     if (platformId === 'x') {
       const match = url.match(/status\/(\d+)/i);
       if (match?.[1]) {
@@ -207,7 +276,7 @@ async function resolveRealPlatformMedia(
       }
     }
 
-    // 3. Extractor real de Reddit vía JSON público
+    // 3. Reddit JSON
     if (platformId === 'reddit') {
       const cleanRedditUrl = url.split('?')[0].replace(/\/$/, '');
       const redditRes = await fetch(`${cleanRedditUrl}.json`, {
@@ -222,7 +291,6 @@ async function resolveRealPlatformMedia(
                 title?: string;
                 author?: string;
                 thumbnail?: string;
-                url_overridden_by_dest?: string;
                 secure_media?: {
                   reddit_video?: { fallback_url?: string; duration?: number };
                 };
@@ -235,20 +303,22 @@ async function resolveRealPlatformMedia(
           const rVideo = post.secure_media?.reddit_video;
           const thumb =
             post.thumbnail && post.thumbnail.startsWith('http') ? post.thumbnail : '';
-          return {
-            title: post.title,
-            author: post.author,
-            authorHandle: post.author ? `u/${post.author}` : undefined,
-            thumbnail: thumb,
-            durationSeconds: rVideo?.duration || 35,
-            directHdVideoUrl: rVideo?.fallback_url,
-            directSdVideoUrl: rVideo?.fallback_url,
-          };
+          if (rVideo?.fallback_url) {
+            return {
+              title: post.title,
+              author: post.author,
+              authorHandle: post.author ? `u/${post.author}` : undefined,
+              thumbnail: thumb,
+              durationSeconds: rVideo?.duration || 35,
+              directHdVideoUrl: rVideo.fallback_url,
+              directSdVideoUrl: rVideo.fallback_url,
+            };
+          }
         }
       }
     }
 
-    // 4. Cobalt API opcional si el usuario configura COBALT_API_URL en el entorno
+    // 4. Cobalt API opcional (COBALT_API_URL)
     if (process.env.COBALT_API_URL) {
       const cobaltRes = await fetch(process.env.COBALT_API_URL, {
         method: 'POST',
@@ -284,7 +354,19 @@ async function resolveRealPlatformMedia(
       }
     }
 
-    // 5. oEmbed + OpenGraph para metadatos reales (YouTube, Vimeo, Instagram, etc.)
+    // 5. yt-dlp nativo (YouTube, Instagram, Facebook, Pinterest, Threads, SoundCloud, Vimeo, etc.)
+    const ytdlpMeta = await tryYtdlpMetadata(url);
+    const ytId = platformId === 'youtube' ? extractYouTubeVideoId(url) : null;
+    const ytEmbed = ytId ? `https://www.youtube.com/embed/${ytId}` : undefined;
+
+    if (ytdlpMeta) {
+      return {
+        ...ytdlpMeta,
+        embedUrl: ytEmbed,
+      };
+    }
+
+    // 6. oEmbed + OpenGraph fallback si yt-dlp no pudo extraer (por ejemplo bloqueo temporal)
     const oembedEndpoints: Record<string, string> = {
       youtube: `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`,
       tiktok: `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`,
@@ -313,7 +395,14 @@ async function resolveRealPlatformMedia(
           thumbnail:
             typeof data.thumbnail_url === 'string' && data.thumbnail_url.trim()
               ? data.thumbnail_url
-              : undefined,
+              : ytId
+                ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`
+                : undefined,
+          embedUrl: ytEmbed,
+          isStaticBrowserMode: true,
+          preferDirectCdnUrl: true,
+          extractionNotice:
+            'Vista previa cargada. El proveedor bloqueó temporalmente la extracción automática desde este servidor.',
         };
       }
     }
@@ -336,14 +425,22 @@ async function resolveRealPlatformMedia(
       return {
         title: ogTitle?.trim(),
         thumbnail: ogImage?.trim(),
+        embedUrl: ytEmbed,
         directHdVideoUrl: ogVideo?.trim(),
         directSdVideoUrl: ogVideo?.trim(),
+        isStaticBrowserMode: !ogVideo?.trim(),
+        preferDirectCdnUrl: true,
       };
     }
 
-    return {};
+    return {
+      embedUrl: ytEmbed,
+      thumbnail: ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : undefined,
+      isStaticBrowserMode: true,
+      preferDirectCdnUrl: true,
+    };
   } catch {
-    return {};
+    return { isStaticBrowserMode: true, preferDirectCdnUrl: true };
   } finally {
     clearTimeout(timeout);
   }
@@ -353,9 +450,27 @@ async function startServer() {
   ensurePwaPngIconsExist();
 
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   app.use(express.json());
+
+  // CORS abierto para permitir consumo desde Firebase Hosting (droovx.web.app)
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Length, Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  app.get('/api/health', async (_req, res) => {
+    const ytdlp = await isYtdlpAvailable();
+    res.json({ status: 'ok', ytdlpAvailable: ytdlp });
+  });
 
   // Endpoint de análisis y extracción de medios
   app.post('/api/extract', async (req, res) => {
@@ -379,14 +494,105 @@ async function startServer() {
     res.json(extracted);
   });
 
-  // Endpoint proxy de descarga directa (hace streaming del archivo real si hay remoteUrl)
+  // Endpoint de descarga directa vía yt-dlp + ffmpeg (YouTube, Instagram, Facebook, etc.)
+  app.get('/api/ytdlp', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+    const kind = req.query.kind === 'audio' ? 'audio' : 'video';
+    const qualityParam = typeof req.query.quality === 'string' ? req.query.quality : '1080';
+    const maxHeight = /^\d{3,4}$/.test(qualityParam) ? Number(qualityParam) : 1080;
+    const rawName = typeof req.query.name === 'string' ? req.query.name : `droov.${kind === 'audio' ? 'mp3' : 'mp4'}`;
+    const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '-');
+
+    const validation = validateSocialUrl(rawUrl);
+    if (!validation.valid || !validation.normalizedUrl) {
+      res.status(400).json({ error: 'Enlace inválido o no soportado.' });
+      return;
+    }
+
+    if (!(await isYtdlpAvailable())) {
+      res.status(503).json({ error: 'yt-dlp no está disponible en este servidor.' });
+      return;
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'droov-'));
+    const outTemplate = path.join(tmpDir, 'media.%(ext)s');
+    const cleanup = () => {
+      fs.rm(tmpDir, { recursive: true, force: true }, () => {});
+    };
+
+    try {
+      const args =
+        kind === 'audio'
+          ? [
+              '--no-warnings',
+              '--no-playlist',
+              '-x',
+              '--audio-format',
+              'mp3',
+              '--audio-quality',
+              '0',
+              '-o',
+              outTemplate,
+              validation.normalizedUrl,
+            ]
+          : [
+              '--no-warnings',
+              '--no-playlist',
+              '-f',
+              `bv*[height<=${maxHeight}][ext=mp4]+ba[ext=m4a]/b[height<=${maxHeight}][ext=mp4]/bv*+ba/b`,
+              '--merge-output-format',
+              'mp4',
+              '-o',
+              outTemplate,
+              validation.normalizedUrl,
+            ];
+
+      await execFileAsync(YTDLP_BIN, args, {
+        timeout: 120000,
+        maxBuffer: 10 * 1024 * 1024,
+      });
+
+      const files = fs.readdirSync(tmpDir);
+      const outputFile = files.length > 0 ? path.join(tmpDir, files[0]) : '';
+      if (!outputFile || !fs.existsSync(outputFile)) {
+        cleanup();
+        res.status(502).json({ error: 'No se pudo generar el archivo multimedia.' });
+        return;
+      }
+
+      const stat = fs.statSync(outputFile);
+      const ext = path.extname(outputFile).toLowerCase();
+      const contentType =
+        kind === 'audio' || ext === '.mp3'
+          ? 'audio/mpeg'
+          : ext === '.webm'
+            ? 'video/webm'
+            : 'video/mp4';
+
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Length', String(stat.size));
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      res.setHeader('Cache-Control', 'no-store');
+
+      const stream = fs.createReadStream(outputFile);
+      stream.on('close', cleanup);
+      stream.on('error', cleanup);
+      stream.pipe(res);
+    } catch (error) {
+      cleanup();
+      console.error('[api/ytdlp] Error:', error);
+      res.status(502).json({
+        error: 'No se pudo descargar el medio desde la plataforma de origen.',
+      });
+    }
+  });
+
+  // Endpoint proxy de descarga directa (streaming de CDN remoto)
   app.get('/api/download', async (req, res) => {
-    const type = typeof req.query.type === 'string' ? req.query.type : 'video';
     const rawName = typeof req.query.name === 'string' ? req.query.name : 'droov-descarga.mp4';
     const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '-');
     const remoteUrl = typeof req.query.remoteUrl === 'string' ? req.query.remoteUrl : '';
 
-    // Si existe un stream remoto real (ej. CDN de TikTok, X, Reddit, Cobalt), hacer proxy streaming
     if (remoteUrl && /^https?:\/\//i.test(remoteUrl)) {
       try {
         const upstreamRes = await fetch(remoteUrl, {
@@ -411,49 +617,17 @@ async function startServer() {
           return;
         }
       } catch {
-        // Si el CDN remoto expira o bloquea, continuar con el fallback local para no cortar la descarga
+        // Error al hacer streaming del CDN remoto
       }
     }
 
-    if (type === 'image') {
-      const slideIndex = Number(req.query.slide) || 1;
-      const slideMap: Record<number, string> = {
-        1: LOCAL_SAMPLE_ASSETS.slideArchitecture,
-        2: LOCAL_SAMPLE_ASSETS.slideStudio,
-        3: LOCAL_SAMPLE_ASSETS.slideNature,
-        4: LOCAL_SAMPLE_ASSETS.videoPreview,
-      };
-      const assetRel = (slideMap[slideIndex] || LOCAL_SAMPLE_ASSETS.slideArchitecture).replace(
-        /^\//,
-        ''
-      );
-      const absoluteAsset = path.resolve(__dirname, assetRel);
-      if (fs.existsSync(absoluteAsset)) {
-        res.setHeader('Content-Type', 'image/jpeg');
-        res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
-        fs.createReadStream(absoluteAsset).pipe(res);
-        return;
-      }
-    }
-
-    const mimeTypes: Record<string, string> = {
-      video: 'video/mp4',
-      slideshow: 'video/mp4',
-      audio: safeName.endsWith('.m4a') ? 'audio/mp4' : 'audio/mpeg',
-      zip: 'application/zip',
-    };
-
-    const contentType = mimeTypes[type] || 'application/octet-stream';
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
-
-    const headerInfo = Buffer.from(
-      `DROOV MEDIA STREAM (${type.toUpperCase()}) - Archivo: ${safeName}\n`
-    );
-    res.send(headerInfo);
+    res.status(404).json({
+      error: 'El flujo directo de descarga no está disponible para este enlace.',
+    });
   });
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -462,7 +636,7 @@ async function startServer() {
   } else {
     const distPath = path.join(__dirname, 'dist');
     app.use(express.static(distPath));
-    app.get('*all', (_req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

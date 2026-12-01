@@ -95,6 +95,9 @@ export default function App() {
           const data: ExtractedMedia = await response.json();
           if (apiBase) {
             const prefixApi = (u: string) => (u.startsWith('/api/') ? `${apiBase}${u}` : u);
+            if (data.previewVideoUrl) {
+              data.previewVideoUrl = prefixApi(data.previewVideoUrl);
+            }
             data.videoFormats = data.videoFormats.map((v) => ({
               ...v,
               downloadUrl: prefixApi(v.downloadUrl),

@@ -447,6 +447,9 @@ function buildDownloadHref(
   if (isStaticBrowserMode) {
     return remoteUrl && /^https?:\/\//i.test(remoteUrl) ? remoteUrl : '';
   }
+  if (remoteUrl?.startsWith('/api/')) {
+    return remoteUrl;
+  }
   if (preferDirectCdnUrl && remoteUrl) {
     return remoteUrl;
   }
