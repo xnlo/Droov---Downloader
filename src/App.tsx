@@ -347,7 +347,11 @@ export default function App() {
       <main className="relative flex-1 flex flex-col max-w-3xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-8 gap-5 sm:gap-6">
         <section id="extractor" aria-labelledby="hero-heading" className="scroll-mt-20 space-y-4 sm:space-y-5">
           {/* Encabezado minimalista y directo */}
-          <div className="space-y-1">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-[11px] font-medium text-zinc-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" aria-hidden="true" />
+              <span>Video HD · Audio MP3 · Carruseles</span>
+            </span>
             <h1
               id="hero-heading"
               className="text-2xl sm:text-3xl font-display font-bold text-white tracking-tight"
@@ -355,7 +359,7 @@ export default function App() {
               Descargador multimedia
             </h1>
             <p className="text-[13px] sm:text-[15px] text-zinc-400">
-              Pega un enlace para descargar video en HD, audio MP3 o carruseles.
+              Pega un enlace para extraer video, audio o imágenes al instante.
             </p>
           </div>
 
@@ -435,7 +439,7 @@ export default function App() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:py-3 text-sm font-semibold text-black bg-white hover:bg-zinc-200 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:py-3 text-sm font-semibold text-black bg-white hover:bg-zinc-200 active:scale-[0.99] disabled:opacity-60 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
               >
                 {isLoading ? (
                   <>
@@ -463,8 +467,26 @@ export default function App() {
             )}
           </form>
 
+          {/* Esqueleto animado mientras analiza el enlace */}
+          {isLoading && (
+            <div
+              aria-label="Cargando vista previa"
+              className="rounded-2xl bg-[#09090D] border border-white/[0.08] p-4 sm:p-5 space-y-4 animate-pulse"
+            >
+              <div className="aspect-video max-h-[220px] w-full rounded-xl bg-white/[0.04]" />
+              <div className="space-y-2">
+                <div className="h-3.5 w-32 rounded bg-white/[0.06]" />
+                <div className="h-5 w-3/4 rounded bg-white/[0.08]" />
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                <div className="h-11 rounded-lg bg-white/[0.04]" />
+                <div className="h-11 rounded-lg bg-white/[0.04]" />
+              </div>
+            </div>
+          )}
+
           {/* Opciones y vista previa: aparecen justo debajo del campo de enlace */}
-          {extractedMedia && (
+          {!isLoading && extractedMedia && (
             <MediaInspector
               media={extractedMedia}
               onTriggerDownload={handleTriggerDownload}
@@ -494,8 +516,8 @@ export default function App() {
           <div className="flex items-center gap-2">
             <DroovLogo className="h-4 w-auto" />
             <span className="text-zinc-600" aria-hidden="true">·</span>
-            <span className="text-[11px] font-display font-medium tracking-[0.18em] text-zinc-400 uppercase">
-              By N Y L L.
+            <span className="text-xs font-medium text-zinc-300">
+              By NillDev
             </span>
           </div>
 

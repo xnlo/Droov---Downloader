@@ -1,12 +1,12 @@
-const CACHE_NAME = 'droov-pwa-v3';
+const CACHE_NAME = 'droov-pwa-v4';
 const APP_SHELL = [
   '/',
   '/index.html',
-  '/manifest.webmanifest?v=3',
-  '/Drov-logo.jpeg?v=3',
+  '/manifest.webmanifest?v=4',
+  '/Drov-logo.jpeg?v=4',
   '/droov-wordmark.png',
-  '/pwa-192x192.png?v=3',
-  '/pwa-maskable-512x512.png?v=3'
+  '/pwa-192x192.png?v=4',
+  '/pwa-maskable-512x512.png?v=4'
 ];
 
 self.addEventListener('install', (event) => {

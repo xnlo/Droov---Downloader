@@ -44,5 +44,20 @@
 }
 
 .animate-intro-in {
-  animation: introIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: introIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes introBar {
+  0% {
+    width: 0%;
+    opacity: 0.5;
+  }
+  100% {
+    width: 100%;
+    opacity: 1;
+  }
+}
+
+.animate-intro-bar {
+  animation: introBar 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

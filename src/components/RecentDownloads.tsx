@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   DownloadHistoryItem,
   PlatformId,
+  filterHistoryEntries,
   formatHistoryTimestampEs,
 } from '../utils/platforms';
 import { PlatformLogo } from './PlatformLogos';
@@ -11,6 +12,8 @@ import {
   Trash2,
   RotateCcw,
   History,
+  Search,
+  X,
 } from 'lucide-react';
 
 interface RecentDownloadsProps {
@@ -28,6 +31,9 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [thumbErrors, setThumbErrors] = useState<Record<string, boolean>>({});
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const filteredItems = filterHistoryEntries(items, 'all', searchQuery);
 
   const handleCopyUrl = async (item: DownloadHistoryItem) => {
     try {
@@ -76,6 +82,30 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
         )}
       </div>
 
+      {items.length >= 2 && (
+        <div className="relative flex items-center rounded-xl bg-[#09090D] border border-white/[0.08] focus-within:border-cyan-400/60 transition-colors">
+          <Search className="w-3.5 h-3.5 text-zinc-500 ml-3 shrink-0" aria-hidden="true" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar en el historial..."
+            aria-label="Buscar en descargas recientes"
+            className="w-full py-2 px-2.5 bg-transparent text-xs sm:text-[13px] text-white placeholder:text-zinc-500 focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Limpiar búsqueda"
+              className="p-1.5 mr-1 text-zinc-400 hover:text-white rounded-md cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       {items.length === 0 ? (
         <div className="flex-1 min-h-[180px] flex flex-col items-center justify-center gap-2.5 px-4 py-8 rounded-2xl bg-[#09090D] border border-white/[0.07] text-center">
           <div className="w-10 h-10 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-500">
@@ -90,9 +120,15 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
             </p>
           </div>
         </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="flex-1 min-h-[140px] flex items-center justify-center px-4 py-8 rounded-2xl bg-[#09090D] border border-white/[0.07] text-center">
+          <p className="text-xs text-zinc-500">
+            No hay resultados para &ldquo;{searchQuery}&rdquo;.
+          </p>
+        </div>
       ) : (
         <div className="flex-1 flex flex-col divide-y divide-white/[0.06] border border-white/[0.08] rounded-2xl bg-[#09090D] overflow-hidden">
-          {items.map((item) => {
+          {filteredItems.map((item) => {
             const isCopied = copiedId === item.id;
             const hasValidThumb = Boolean(item.thumbnail && !thumbErrors[item.id]);
 
