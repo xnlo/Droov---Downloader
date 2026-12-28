@@ -60,10 +60,10 @@ export const PlatformSelector: React.FC<PlatformSelectorProps> = ({
               onClick={() =>
                 onSelectPlatform(selectedPlatformId === platform.id ? 'auto' : platform.id)
               }
-              className={`flex sm:flex-col items-center justify-start sm:justify-center gap-2 sm:gap-1.5 px-2.5 py-1.5 sm:py-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+              className={`flex sm:flex-col items-center justify-start sm:justify-center gap-2 sm:gap-1.5 px-2.5 py-2 sm:py-2.5 rounded-xl border text-xs transition-all cursor-pointer ${
                 isSelected
-                  ? 'bg-zinc-900 border-cyan-400/70 text-white'
-                  : 'bg-[#09090C] border-white/[0.07] text-zinc-400 hover:text-zinc-200 hover:border-white/15'
+                  ? 'bg-zinc-900/90 border-cyan-400/70 text-white shadow-[0_0_0_1px_rgba(34,211,238,0.18)]'
+                  : 'bg-[#09090D] border-white/[0.07] text-zinc-400 hover:text-zinc-200 hover:border-white/15 hover:bg-[#0D0D13]'
               }`}
             >
               <PlatformLogo

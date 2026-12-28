@@ -17,6 +17,7 @@ import { MediaInspector } from './components/MediaInspector';
 import { RecentDownloads } from './components/RecentDownloads';
 import { PlatformLogo } from './components/PlatformLogos';
 import { DroovLogo } from './components/DroovLogo';
+import { IntroSplash } from './components/IntroSplash';
 import {
   ClipboardPaste,
   ArrowDownToLine,
@@ -320,12 +321,20 @@ export default function App() {
       : 'Pega un enlace de cualquier red...';
 
   return (
-    <div className="min-h-[100dvh] bg-black text-zinc-100 flex flex-col justify-between">
+    <div className="relative min-h-[100dvh] bg-black text-zinc-100 flex flex-col justify-between overflow-x-hidden">
+      <IntroSplash />
+
+      {/* Resplandor ambiental sutil en la parte superior */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(6,182,212,0.11),transparent)]"
+      />
+
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-zinc-900 border border-white/15 text-xs font-medium text-white shadow-xl"
+          className="fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-900/95 backdrop-blur-md border border-white/15 text-xs font-medium text-white shadow-2xl"
         >
           <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
           <span>{toastMessage}</span>
@@ -334,14 +343,14 @@ export default function App() {
 
       <TopBar />
 
-      {/* Contenedor central minimalista ajustado para caber en pantalla móvil sin deslizar */}
-      <main className="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-6 py-2.5 sm:py-8 space-y-3.5 sm:space-y-6">
-        <section id="extractor" aria-labelledby="hero-heading" className="scroll-mt-20 space-y-3 sm:space-y-5">
+      {/* Contenedor central minimalista con historial expandido hasta el pie */}
+      <main className="relative flex-1 flex flex-col max-w-3xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-8 gap-5 sm:gap-6">
+        <section id="extractor" aria-labelledby="hero-heading" className="scroll-mt-20 space-y-4 sm:space-y-5">
           {/* Encabezado minimalista y directo */}
           <div className="space-y-1">
             <h1
               id="hero-heading"
-              className="text-[22px] sm:text-3xl font-display font-bold text-white tracking-tight"
+              className="text-2xl sm:text-3xl font-display font-bold text-white tracking-tight"
             >
               Descargador multimedia
             </h1>
@@ -350,8 +359,8 @@ export default function App() {
             </p>
           </div>
 
-          {/* 1. Formulario universal para pegar enlace (sin bordes ni cajas anidadas innecesarias) */}
-          <form onSubmit={handleFormSubmit} noValidate className="space-y-2">
+          {/* 1. Formulario universal para pegar enlace */}
+          <form onSubmit={handleFormSubmit} noValidate className="space-y-2.5">
             <div className="flex items-center justify-between text-[13px] text-zinc-400">
               <label htmlFor="universal-url-input" className="font-medium text-zinc-300">
                 Enlace del video o publicación
@@ -364,8 +373,8 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch gap-2">
-              <div className="relative flex-1 flex items-center rounded-xl bg-[#09090C] border border-white/15 focus-within:border-cyan-400 transition-colors">
+            <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
+              <div className="relative flex-1 flex items-center rounded-xl bg-[#0B0B10] border border-white/15 focus-within:border-cyan-400/80 focus-within:shadow-[0_0_0_3px_rgba(6,182,212,0.12)] transition-all">
                 <div className="pl-3.5 pr-2 text-zinc-400 flex items-center shrink-0">
                   {detectedPlatform ? (
                     <PlatformLogo
@@ -480,12 +489,14 @@ export default function App() {
         />
       </main>
 
-      <footer className="border-t border-white/[0.06] py-3 sm:py-4 px-3 sm:px-6">
+      <footer className="relative border-t border-white/[0.06] py-3.5 sm:py-4 px-3.5 sm:px-6">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 text-xs text-zinc-400">
           <div className="flex items-center gap-2">
             <DroovLogo className="h-4 w-auto" />
             <span className="text-zinc-600" aria-hidden="true">·</span>
-            <span className="font-medium text-zinc-300">NillDev</span>
+            <span className="text-[11px] font-display font-medium tracking-[0.18em] text-zinc-400 uppercase">
+              By N Y L L.
+            </span>
           </div>
 
           <a

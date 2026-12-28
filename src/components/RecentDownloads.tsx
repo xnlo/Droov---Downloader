@@ -10,6 +10,7 @@ import {
   Check,
   Trash2,
   RotateCcw,
+  History,
 } from 'lucide-react';
 
 interface RecentDownloadsProps {
@@ -49,7 +50,7 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
     <section
       id="historial"
       aria-labelledby="history-heading"
-      className="scroll-mt-20 space-y-2"
+      className="scroll-mt-20 flex-1 flex flex-col gap-2.5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -57,8 +58,8 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
             Descargas recientes
           </h2>
           {items.length > 0 && (
-            <span className="text-[13px] font-mono tabular-nums text-zinc-500">
-              ({items.length})
+            <span className="px-1.5 py-0.5 rounded-md bg-white/[0.06] text-xs font-mono tabular-nums text-zinc-300">
+              {items.length}
             </span>
           )}
         </div>
@@ -67,7 +68,7 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
           <button
             type="button"
             onClick={onClearAll}
-            className="inline-flex items-center gap-1 text-[13px] text-zinc-400 hover:text-red-400 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[13px] text-zinc-400 hover:text-red-400 transition-colors cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Limpiar historial</span>
@@ -76,13 +77,21 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
       </div>
 
       {items.length === 0 ? (
-        <div className="px-3 py-3 sm:py-5 rounded-xl bg-[#09090C] border border-white/[0.06] text-center">
-          <p className="text-[13px] text-zinc-500">
-            Tus descargas recientes aparecerán aquí (guardadas en tu navegador).
-          </p>
+        <div className="flex-1 min-h-[180px] flex flex-col items-center justify-center gap-2.5 px-4 py-8 rounded-2xl bg-[#09090D] border border-white/[0.07] text-center">
+          <div className="w-10 h-10 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-500">
+            <History className="w-4 h-4" aria-hidden="true" />
+          </div>
+          <div className="space-y-1 max-w-xs">
+            <p className="text-[13px] font-medium text-zinc-300">
+              Sin descargas recientes
+            </p>
+            <p className="text-xs text-zinc-500 leading-relaxed">
+              Tus descargas aparecerán aquí automáticamente para volver a abrirlas o copiar su enlace.
+            </p>
+          </div>
         </div>
       ) : (
-        <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-xl bg-[#09090C] overflow-y-auto max-h-32 sm:max-h-none">
+        <div className="flex-1 flex flex-col divide-y divide-white/[0.06] border border-white/[0.08] rounded-2xl bg-[#09090D] overflow-hidden">
           {items.map((item) => {
             const isCopied = copiedId === item.id;
             const hasValidThumb = Boolean(item.thumbnail && !thumbErrors[item.id]);
@@ -90,10 +99,10 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
             return (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2.5 px-3 py-2 hover:bg-white/[0.02] transition-colors"
+                className="flex items-center justify-between gap-3 px-3.5 py-3 hover:bg-white/[0.02] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-8 rounded bg-black border border-white/10 shrink-0 flex items-center justify-center overflow-hidden">
+                  <div className="w-14 h-10 rounded-lg bg-black border border-white/10 shrink-0 flex items-center justify-center overflow-hidden">
                     {hasValidThumb ? (
                       <img
                         src={item.thumbnail}
@@ -107,18 +116,23 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
                     ) : (
                       <PlatformLogo
                         platformId={item.platformId}
-                        className="w-3.5 h-3.5 text-zinc-300"
+                        className="w-4 h-4"
                       />
                     )}
                   </div>
 
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-medium text-white truncate">{item.title}</p>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-[13px] sm:text-sm font-medium text-white truncate">
+                      {item.title}
+                    </p>
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
-                      <span className="text-zinc-300">{item.platformName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{item.selectedFormatLabel}</span>
-                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 text-zinc-200 font-medium">
+                        <PlatformLogo platformId={item.platformId} className="w-3.5 h-3.5" />
+                        <span>{item.platformName}</span>
+                      </span>
+                      <span aria-hidden="true" className="text-zinc-600">·</span>
+                      <span className="text-cyan-400/90">{item.selectedFormatLabel}</span>
+                      <span aria-hidden="true" className="text-zinc-600">·</span>
                       <span className="font-mono tabular-nums text-zinc-500">
                         {formatHistoryTimestampEs(item.timestamp)}
                       </span>
@@ -126,21 +140,21 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleCopyUrl(item)}
                     aria-label={`Copiar enlace de ${item.title}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     {isCopied ? (
                       <>
-                        <Check className="w-3 h-3 text-cyan-400" aria-hidden="true" />
+                        <Check className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
                         <span>Copiado</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3 h-3" aria-hidden="true" />
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                         <span className="hidden sm:inline">Copiar</span>
                       </>
                     )}
@@ -150,7 +164,7 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
                     type="button"
                     onClick={() => onReloadUrl(item.url, item.platformId)}
                     aria-label={`Volver a cargar ${item.title}`}
-                    className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+                    className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -159,7 +173,7 @@ export const RecentDownloads: React.FC<RecentDownloadsProps> = ({
                     type="button"
                     onClick={() => onRemoveItem(item.id)}
                     aria-label={`Eliminar del historial ${item.title}`}
-                    className="p-1.5 text-zinc-500 hover:text-red-400 rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+                    className="p-2 text-zinc-500 hover:text-red-400 rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
